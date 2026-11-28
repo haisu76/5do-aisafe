@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import TaskSidebar from '../../components/TaskSidebar';
 import ChatArea from '../../components/ChatArea';
 import McpStepDetail from '../../components/detailPanel/McpStepDetail';
 import InfraScanDetailPanel from '../../components/detailPanel/InfraScanDetailPanel';
@@ -22,8 +21,10 @@ import { env } from '../../config/env';
 import { useVersionCheck } from '../../hooks/useVersionCheck';
 
 /**
- * 旧聊天工作台：保留原有 侧栏 + 对话 + 结果面板 三栏交互，只在外层加控制台顶栏。
- * 老链接 /#/ 与分享链接仍可访问；新任务入口走向导（/tasks/new）。
+ * 旧聊天工作台：保留 对话 + 结果面板 的两栏交互，外层加控制台顶栏。
+ * 左侧历史任务侧栏已取消，历史任务从「评估任务 → 任务详情 → 执行过程」深链进入
+ * （/workspace/:sessionId）；老链接 /#/ 与分享链接仍可访问。
+ * 工作区在宽屏下居中，最大宽度 1440px，避免 1600+ 宽度下过度拉伸。
  */
 const WorkspacePage: React.FC = () => {
   const { state, actions } = useApp();
@@ -313,18 +314,17 @@ const WorkspacePage: React.FC = () => {
   };
 
   return (
-    <div className="c5" style={{ minHeight: 0 }}>
+    <div className="c5 flex flex-col" style={{ height: '100vh' }}>
       {showWelcome && <WelcomeAnimation onComplete={handleWelcomeComplete} />}
       <TopBar />
-      <div className="bg-gray-100 text-gray-900 flex overflow-hidden" style={{ height: 'calc(100vh - 58px)' }}>
+      {/* flex-1 + min-h-0：顶栏在窄屏换行变高时也不会把工作区挤到视口外（避免底部被裁） */}
+      <div className="bg-gray-100 text-gray-900 flex flex-1 min-h-0 justify-center overflow-hidden">
+        {/* 侧栏已取消：历史任务改从「评估任务 → 任务详情 → 执行过程」深链进入 */}
         <div
-          className={`transition-all duration-300 ease-in-out ${isFullscreen ? 'w-0 opacity-0 overflow-hidden' : 'w-80'}`}
-          data-fullscreen={isFullscreen}
+          id="main-content"
+          className="flex relative min-w-0"
+          style={{ width: '100%', maxWidth: isFullscreen ? 'none' : 1440 }}
         >
-          <TaskSidebar />
-        </div>
-
-        <div id="main-content" className="flex-1 flex relative" style={{ width: 'calc(100% - 320px)' }}>
           <div
             className={`transition-all duration-300 ease-in-out ${
               isFullscreen ? 'w-0 opacity-0 overflow-hidden' : 'flex-shrink-0'
