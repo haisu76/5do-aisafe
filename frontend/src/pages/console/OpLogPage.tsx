@@ -27,6 +27,7 @@ const ACTION_LABEL: Record<string, string> = {
   model_set_default: '设为默认模型',
   config_update: '保存配置',
   config_delete: '删除配置',
+  data_update: '更新数据',
 };
 
 const RESULT_LABEL: Record<string, string> = { success: '成功', failed: '失败', forbidden: '拒绝' };

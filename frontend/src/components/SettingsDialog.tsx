@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
 import { toast } from 'sonner';
+import { runDataSync } from '../lib/updateData';
 // 模型管理已收敛到主菜单「设置 → 模型配置」，工作台设置不再保留重复入口。
 import KnowledgeBaseSettings, { KnowledgeBaseSettingsRef } from './management/KnowledgeBaseDialog';
 import AgentManagementDialog from './management/AgentManagementDialog';
@@ -32,72 +33,23 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
   const [updating, setUpdating] = useState(false);
   const knowledgeBaseRef = useRef<KnowledgeBaseSettingsRef>(null);
 
-  // Update data: POST triggers async sync → poll GET for the final result, then refresh jailbreak eval sets, AI-app fingerprints, and the vulnerability database on success
+  // Update data: shared with Settings → Plugins & knowledge base (same API, same polling logic)
   const handleUpdateData = async () => {
     if (updating) return;
     setUpdating(true);
-
-    const POLL_INTERVAL = 2000; // Polling interval: 2 seconds
-    const POLL_TIMEOUT = 5 * 60 * 1000; // Polling timeout: 5 minutes
-
-    const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
     try {
-      // 1. POST to trigger the sync
-      const triggerResp = await fetch('/api/v1/system/update-data', { method: 'POST' });
-      const triggerData = await triggerResp.json();
-      if (triggerData.status !== 0) {
-        toast.error(t('knowledgeBase.updateDataFailed'), {
-          description: triggerData.message || t('knowledgeBase.updateDataFailed'),
-        });
-        return;
-      }
-
-      // 2. Poll GET to query sync progress
-      const startTs = Date.now();
-      let finalData: any = triggerData.data;
-      let finalStatus = triggerData.status;
-      let finalMessage = triggerData.message;
-
-      // If the trigger already reports completion (running=false), use it directly; otherwise start polling
-      while (finalData?.running) {
-        if (Date.now() - startTs > POLL_TIMEOUT) {
-          toast.error(t('knowledgeBase.updateDataFailed'), {
-            description: t('knowledgeBase.updateDataTimeout'),
-          });
-          return;
-        }
-        await sleep(POLL_INTERVAL);
-        const pollResp = await fetch('/api/v1/system/update-data');
-        const pollData = await pollResp.json();
-        finalStatus = pollData.status;
-        finalMessage = pollData.message;
-        finalData = pollData.data;
-      }
-
-      // 3. Display the final result
-      const success = finalStatus === 0 && finalData?.success !== false;
-      if (success) {
-        const filesUpdated = finalData?.files_updated ?? 0;
-        if (filesUpdated === 0) {
-          toast.success(t('knowledgeBase.updateDataSuccess'), {
-            description: t('knowledgeBase.dataAlreadyUpToDate'),
-          });
-        } else {
-          toast.success(t('knowledgeBase.updateDataSuccess'), {
-            description: t('knowledgeBase.filesUpdatedCount', { count: filesUpdated }),
-          });
-        }
-        // Re-fetch jailbreak eval sets, AI-app fingerprints, and the vulnerability database
-        knowledgeBaseRef.current?.refreshAll();
-      } else {
-        toast.error(t('knowledgeBase.updateDataFailed'), {
-          description: finalData?.message || finalMessage || t('knowledgeBase.updateDataFailed'),
-        });
-      }
-    } catch (error) {
+      const { filesUpdated } = await runDataSync();
+      toast.success(t('knowledgeBase.updateDataSuccess'), {
+        description:
+          filesUpdated === 0
+            ? t('knowledgeBase.dataAlreadyUpToDate')
+            : t('knowledgeBase.filesUpdatedCount', { count: filesUpdated }),
+      });
+      // Re-fetch jailbreak eval sets, AI-app fingerprints, and the vulnerability database
+      knowledgeBaseRef.current?.refreshAll();
+    } catch (e: any) {
       toast.error(t('knowledgeBase.updateDataFailed'), {
-        description: t('knowledgeBase.updateDataFailed'),
+        description: e?.detail?.summary || e?.message || t('knowledgeBase.updateDataFailed'),
       });
     } finally {
       setUpdating(false);

@@ -163,6 +163,7 @@ func HandleTriggerDataUpdate(c *gin.Context) {
 	if updateStatus.Running {
 		snap := *updateStatus
 		updateMu.Unlock()
+		RecordOp(c, "data_update", "data", "success", "skipped: sync already running")
 		c.JSON(http.StatusOK, updateDataResponse{
 			Status:  0,
 			Message: "sync already running",
@@ -179,6 +180,8 @@ func HandleTriggerDataUpdate(c *gin.Context) {
 	updateMu.Unlock()
 
 	go runDataUpdate(ref, dirs)
+
+	RecordOp(c, "data_update", "data", "success", "started ref="+ref+" source=github")
 
 	updateMu.Lock()
 	snap := *updateStatus

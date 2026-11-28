@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
 import { ConsoleShell } from '../../components/console/TopBar';
 import { EmptyState } from '../../components/console/ConsoleBits';
 import { ErrorNotice } from '../../components/console/FriendlyError';
 import { friendlyFromCaught, validationError, type FriendlyError } from '../../lib/errorCodes';
+import { runDataSync } from '../../lib/updateData';
 import { fmtDateTime } from '../../lib/taskInsights';
 import ModelManagementSettings from '../../components/management/ModelManagementDialog';
 import AgentManagementDialog from '../../components/management/AgentManagementDialog';
-import KnowledgeBaseSettings from '../../components/management/KnowledgeBaseDialog';
+import KnowledgeBaseSettings, { type KnowledgeBaseSettingsRef } from '../../components/management/KnowledgeBaseDialog';
 import LanguageSwitcher from '../../components/LanguageSwitcher';
 import Changelog from '../../components/Changelog';
 import {
@@ -49,6 +51,12 @@ const SettingsPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: '', email: '', password: '', role: 'user' });
   const [pwd, setPwd] = useState({ old: '', next: '', confirm: '' });
+  // 「更新数据」状态：与执行工作台「插件管理」共用同一接口
+  const [updating, setUpdating] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState('');
+  const [updateErr, setUpdateErr] = useState<FriendlyError | null>(null);
+  const [updateOk, setUpdateOk] = useState('');
+  const kbRef = useRef<KnowledgeBaseSettingsRef>(null);
 
   const isAdmin = me?.role === 'admin';
 
@@ -75,6 +83,37 @@ const SettingsPage: React.FC = () => {
         setLoading(false);
       });
   }, [reload]);
+
+  // 触发数据目录同步（与「执行工作台 → 设置 → 插件管理 → 更新数据」同一后端接口与逻辑）
+  const handleUpdateData = async () => {
+    if (updating) return;
+    setUpdating(true);
+    setUpdateErr(null);
+    setUpdateOk('');
+    setUpdateProgress('');
+    try {
+      const res = await runDataSync(msg => setUpdateProgress(msg));
+      setUpdateOk(
+        res.filesUpdated > 0
+          ? `数据已更新，共写入 ${res.filesUpdated} 个文件`
+          : '数据已是最新，无需更新',
+      );
+      kbRef.current?.refreshAll();
+      setUpdateProgress('');
+    } catch (e: any) {
+      setUpdateErr(friendlyFromCaught(e, '更新数据失败'));
+      setUpdateProgress('');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  // 切换页签时清掉上一次的更新结果，避免跨页签残留
+  useEffect(() => {
+    setUpdateErr(null);
+    setUpdateOk('');
+    setUpdateProgress('');
+  }, [tab]);
 
   const stats = useMemo(() => {
     const total = users.length;
@@ -227,8 +266,37 @@ const SettingsPage: React.FC = () => {
         )}
         {tab === 'kb' && (
           <section className="card">
+            <div className="card-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <span className="card-title">插件与知识库</span>
+                <span
+                  className="card-sub"
+                  style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                >
+                  {updating
+                    ? updateProgress || '正在更新数据…'
+                    : '与执行工作台「插件管理」同源，同步官方 main 分支的指纹、漏洞库、评测集与 MCP 插件'}
+                </span>
+              </div>
+              <button className="btn btn-sm" onClick={handleUpdateData} disabled={updating}>
+                <RefreshCw size={13} className={updating ? 'animate-spin' : ''} />
+                {updating ? '更新中…' : '更新数据'}
+              </button>
+            </div>
+            {updateErr && (
+              <div style={{ padding: '12px 17px 0' }}>
+                <ErrorNotice error={updateErr} />
+              </div>
+            )}
+            {updateOk && (
+              <div style={{ padding: '12px 17px 0' }}>
+                <div className="banner">
+                  <span className="ok-text">{updateOk}</span>
+                </div>
+              </div>
+            )}
             <div className="card-body" style={{ padding: 0, height: 620, overflow: 'hidden' }}>
-              <KnowledgeBaseSettings />
+              <KnowledgeBaseSettings ref={kbRef} />
             </div>
           </section>
         )}
