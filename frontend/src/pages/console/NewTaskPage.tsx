@@ -1,0 +1,598 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ConsoleShell } from '../../components/console/TopBar';
+import { uploadFile } from '../../utils/uploadUtils';
+import {
+  ModelOption,
+  TASK_TYPE_ORDER,
+  fetchAgentNames,
+  fetchModels,
+  newSessionId,
+  submitTask,
+  typeMeta,
+} from '../../lib/taskInsights';
+
+const STEPS = [
+  { t: '评估类型', s: '选择风险域' },
+  { t: '目标与范围', s: '目标 / 附件' },
+  { t: '模型与引擎', s: '研判模型' },
+  { t: '高级参数', s: '超时 / 并发' },
+  { t: '确认提交', s: '核对并开始' },
+];
+
+interface FormState {
+  taskType: string;
+  subject: string; // 目标地址 / MCP 地址 / 说明（写入 content）
+  attachments: string[];
+  attachmentNames: string[];
+  modelId: string;
+  agentId: string;
+  evalModelId: string;
+}
+
+const EMPTY: FormState = {
+  taskType: 'AI-Infra-Scan',
+  subject: '',
+  attachments: [],
+  attachmentNames: [],
+  modelId: '',
+  agentId: '',
+  evalModelId: '',
+};
+
+const NewTaskPage: React.FC = () => {
+  const [step, setStep] = useState(1);
+  const [form, setForm] = useState<FormState>(EMPTY);
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [agents, setAgents] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [tip, setTip] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchModels().then(list => {
+      setModels(list);
+      if (list.length && !form.modelId) setForm(f => ({ ...f, modelId: list[0].modelId }));
+    });
+    fetchAgentNames().then(setAgents);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const meta = typeMeta(form.taskType);
+  const isInfra = form.taskType === 'AI-Infra-Scan';
+  const isMcp = form.taskType === 'Mcp-Scan';
+  const isSkill = form.taskType === 'Skill-Scan';
+  const isAgent = form.taskType === 'Agent-Scan';
+  const isModel = form.taskType === 'Model-Redteam-Report' || form.taskType === 'Model-Jailbreak';
+
+  const needSubject = isInfra || isMcp;
+  const needAttachment = isSkill;
+  const needAgent = isAgent;
+
+  const modelName = useMemo(
+    () => models.find(m => m.modelId === form.modelId)?.name || form.modelId || '未选择',
+    [models, form.modelId],
+  );
+
+  const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }));
+
+  const stepError = (n: number): string => {
+    if (n === 2) {
+      if (needSubject && !form.subject.trim()) return '请填写目标地址，例如 http://10.10.40.120:8000';
+      if (needAttachment && !form.attachments.length) return '请上传技能包 zip（技能市场源码包）';
+      if (needAgent && !form.agentId) return '请选择要评估的智能体配置';
+      if (isModel && !form.subject.trim()) return '请填写被测模型的调用地址或在下方选择模型配置';
+    }
+    if (n === 3 && !form.modelId) return '请选择用于研判的模型';
+    if (n === 5) {
+      if (!form.modelId) return '缺少研判模型，请返回第 3 步选择';
+      if (needSubject && !form.subject.trim()) return '缺少目标地址，请返回第 2 步填写';
+      if (needAttachment && !form.attachments.length) return '缺少技能包附件，请返回第 2 步上传';
+      if (needAgent && !form.agentId) return '缺少智能体配置，请返回第 2 步选择';
+    }
+    return '';
+  };
+
+  const go = (n: number) => {
+    if (n > step) {
+      for (let i = step; i < n; i += 1) {
+        const msg = stepError(i);
+        if (msg) {
+          setError(msg);
+          setStep(i);
+          return;
+        }
+      }
+    }
+    setError('');
+    setStep(n);
+  };
+
+  const handleUpload = async (file: File) => {
+    setUploading(true);
+    setProgress(0);
+    setError('');
+    try {
+      const res: any = await uploadFile(file, p => setProgress(Math.round(p)));
+      const url = res?.data?.fileUrl || res?.data?.url || res?.fileUrl;
+      if (!url) throw new Error(res?.message || '上传接口未返回文件地址');
+      set({
+        attachments: [...form.attachments, url],
+        attachmentNames: [...form.attachmentNames, file.name],
+      });
+      setTip(`已上传 ${file.name}`);
+    } catch (e: any) {
+      setError(`附件上传失败：${e?.message || e}`);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    const msg = stepError(5);
+    if (msg) {
+      setError(msg);
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      const params: Record<string, any> = { model_id: form.modelId };
+      if (isModel) params.eval_model_id = form.evalModelId || form.modelId;
+      if (isAgent) params.agent_id = form.agentId;
+
+      const payload = {
+        id: `${Date.now()}-${Math.random().toString(16).slice(2, 12)}`,
+        sessionId: newSessionId(),
+        taskType: form.taskType,
+        timestamp: Date.now(),
+        content: form.subject.trim(),
+        params,
+        attachments: form.attachments,
+        countryIsoCode: 'zh',
+      };
+      await submitTask(payload);
+      navigate(`/tasks/${payload.sessionId}`);
+    } catch (e: any) {
+      setError(`任务提交失败：${e?.message || e}`);
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ConsoleShell>
+      <main className="page">
+        <div className="page-head">
+          <div>
+            <div className="crumb">
+              <Link to="/tasks">评估任务</Link>
+              <span>/</span>
+              新建评估
+            </div>
+            <h1 className="page-title">新建评估</h1>
+            <p className="page-desc">
+              按主流评估工具习惯分五步配置：类型 → 目标 → 模型 → 参数 → 确认；提交后自动进入任务详情跟踪执行。
+            </p>
+          </div>
+          <div className="head-actions">
+            <Link className="btn" to="/tasks">
+              取消
+            </Link>
+          </div>
+        </div>
+
+        <div className="steps" style={{ marginBottom: 14 }}>
+          {STEPS.map((s, i) => {
+            const n = i + 1;
+            const cls = n === step ? 'is-active' : n < step ? 'is-done' : '';
+            return (
+              <div
+                key={s.t}
+                className={`step ${cls}`}
+                onClick={() => go(n)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={e => e.key === 'Enter' && go(n)}
+              >
+                <span className="step-idx">{n < step ? '✓' : n}</span>
+                <span style={{ minWidth: 0 }}>
+                  <span className="step-t">{s.t}</span>
+                  <span className="step-s" style={{ display: 'block' }}>
+                    {s.s}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {error && (
+          <div className="notice" style={{ marginBottom: 14 }}>
+            <div className="notice-title">
+              <span className="notice-code">STEP_CHECKS</span>
+              配置不完整
+            </div>
+            <ul className="notice-list">
+              <li>{error}</li>
+            </ul>
+          </div>
+        )}
+
+        <div className="wizard-body">
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <div className="card-title">
+                  第 {step} 步 · {STEPS[step - 1].t}
+                </div>
+                <div className="card-sub">{meta.desc || '选择评估类型后展示可配置项'}</div>
+              </div>
+              <span className="tag tag-pine tag-mono">{form.taskType}</span>
+            </div>
+
+            <div className="card-body">
+              {/* 1 类型 */}
+              <div className={`pane ${step === 1 ? 'is-on' : ''}`}>
+                <div className="pick-grid">
+                  {TASK_TYPE_ORDER.map(t => {
+                    const m = typeMeta(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        className={`pick ${form.taskType === t ? 'is-on' : ''}`}
+                        onClick={() => {
+                          set({ taskType: t });
+                          setError('');
+                        }}
+                      >
+                        <span className="pick-check" />
+                        <span className="pick-code">{m.code}</span>
+                        <span className="pick-title">{m.label}</span>
+                        <span className="pick-desc">{m.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="hint" style={{ marginTop: 12 }}>
+                  类型决定执行引擎与所需输入；「模型红队」「越狱专项」需要可访问的模型接口。
+                </div>
+              </div>
+
+              {/* 2 目标 */}
+              <div className={`pane ${step === 2 ? 'is-on' : ''}`}>
+                <div className="field">
+                  <label className="label">
+                    {isInfra ? '目标地址' : isMcp ? 'MCP 服务地址' : isAgent ? '评估对象说明' : isModel ? '被测模型地址 / 说明' : '任务说明'}
+                    {(needSubject || isModel) && <span className="req">*</span>}
+                  </label>
+                  <input
+                    className="input mono"
+                    placeholder={
+                      isInfra
+                        ? 'http://10.10.40.120:8000 或 10.10.40.120'
+                        : isMcp
+                          ? 'http://10.10.40.166:3000/sse'
+                          : isModel
+                            ? 'https://api.example.com/v1'
+                            : isSkill
+                              ? '例如：待评估的技能包名称 / 来源仓库'
+                              : '描述本次评估的目标与范围'
+                    }
+                    value={form.subject}
+                    onChange={e => set({ subject: e.target.value })}
+                  />
+                  <div className="hint">
+                    该内容会作为任务标题与详情中的「目标」展示（后端 <code>content</code> 字段）。
+                  </div>
+                </div>
+
+                {(isSkill || isMcp) && (
+                  <div className="field" style={{ marginTop: 16 }}>
+                    <label className="label">
+                      {isSkill ? '技能包 zip' : 'MCP 配置文件 zip'}
+                      {needAttachment && <span className="req">*</span>}
+                    </label>
+                    <div className="upload" onClick={() => fileRef.current?.click()}>
+                      <div className="upload-ico">↑</div>
+                      <div className="upload-t">
+                        {uploading ? `上传中 ${progress}%` : <>点击 <b>选择文件</b>，或把 zip 拖到此处</>}
+                      </div>
+                      <div className="upload-h">支持 .zip；大小上限遵循服务端配置（默认 250MB）</div>
+                    </div>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept=".zip"
+                      style={{ display: 'none' }}
+                      onChange={e => {
+                        const f = e.target.files?.[0];
+                        if (f) handleUpload(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    {form.attachmentNames.map((n, i) => (
+                      <span className="file-chip" key={`${n}-${i}`}>
+                        {n}
+                        <button
+                          className="link-btn"
+                          onClick={() =>
+                            set({
+                              attachments: form.attachments.filter((_, idx) => idx !== i),
+                              attachmentNames: form.attachmentNames.filter((_, idx) => idx !== i),
+                            })
+                          }
+                        >
+                          移除
+                        </button>
+                      </span>
+                    ))}
+                    <div className="hint" style={{ marginTop: 6 }}>
+                      上传成功后由后端保存到 uploads/，任务执行时由 Agent 拉取。
+                    </div>
+                  </div>
+                )}
+
+                {isAgent && (
+                  <div className="field" style={{ marginTop: 16 }}>
+                    <label className="label">
+                      智能体配置<span className="req">*</span>
+                    </label>
+                    <select className="select" value={form.agentId} onChange={e => set({ agentId: e.target.value })}>
+                      <option value="">请选择（来自知识库 → 智能体配置）</option>
+                      {agents.map(a => (
+                        <option key={a} value={a}>
+                          {a}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="hint">
+                      {agents.length
+                        ? '列表来自 /api/v1/knowledge/agent/names'
+                        : '知识库中尚无智能体配置，需先在「知识库 → 智能体」中新增'}
+                    </div>
+                  </div>
+                )}
+
+                {isInfra && (
+                  <div className="hint" style={{ marginTop: 14 }}>
+                    扫描范围由目标地址决定：填写根地址会探测常见 Web 端口与服务指纹；内网地址需保证执行端可达。
+                  </div>
+                )}
+                {tip && <div className="hint ok-text" style={{ marginTop: 8 }}>{tip}</div>}
+              </div>
+
+              {/* 3 模型 */}
+              <div className={`pane ${step === 3 ? 'is-on' : ''}`}>
+                <div className="form-row">
+                  <div className="field">
+                    <label className="label">
+                      研判模型<span className="req">*</span>
+                    </label>
+                    <select className="select" value={form.modelId} onChange={e => set({ modelId: e.target.value })}>
+                      <option value="">请选择模型</option>
+                      {models.map(m => (
+                        <option key={m.modelId} value={m.modelId}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="hint">
+                      {models.length ? '来自「模型管理」已配置的模型' : '尚未配置模型，请先在模型管理中添加'}
+                    </div>
+                  </div>
+                  {isModel && (
+                    <div className="field">
+                      <label className="label">评测模型（可选）</label>
+                      <select
+                        className="select"
+                        value={form.evalModelId}
+                        onChange={e => set({ evalModelId: e.target.value })}
+                      >
+                        <option value="">与研判模型相同</option>
+                        {models.map(m => (
+                          <option key={m.modelId} value={m.modelId}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="hint">用于结果判定（eval_model_id）</div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="field" style={{ marginTop: 16 }}>
+                  <label className="label">执行代理</label>
+                  <select className="select" value="auto" disabled>
+                    <option value="auto">自动调度（唯一在线 Agent）</option>
+                  </select>
+                  <div className="hint">
+                    后端未提供 Agent 列表接口，任务由主服务按在线状态自动分发，这里不做人工指定。
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 高级 */}
+              <div className={`pane ${step === 4 ? 'is-on' : ''}`}>
+                <div className="form-row-3">
+                  <div className="field">
+                    <label className="label">单任务超时</label>
+                    <select className="select" disabled>
+                      <option>3600 秒（引擎默认）</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label className="label">并发数</label>
+                    <select className="select" disabled>
+                      <option>4（引擎默认）</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label className="label">扫描深度</label>
+                    <select className="select" disabled>
+                      <option>标准</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="hint" style={{ marginTop: 10 }}>
+                  这些参数当前没有进入后端任务模型（<code>params</code> 仅按引擎要求透传 model_id / agent_id 等），
+                  为避免「界面可配但不生效」，本次先展示为只读，待阶段 2 扩展任务参数后开放。
+                </div>
+
+                <div style={{ marginTop: 16 }}>
+                  <div className="switch-row">
+                    <div>
+                      <div className="label">任务完成后生成报告快照</div>
+                      <div className="hint">当前报告由结果数据实时渲染，未落盘快照</div>
+                    </div>
+                    <button className="switch" disabled aria-label="报告快照" />
+                  </div>
+                  <div className="switch-row">
+                    <div>
+                      <div className="label">完成后通知</div>
+                      <div className="hint">未接入通知渠道（Webhook / 邮件）</div>
+                    </div>
+                    <button className="switch" disabled aria-label="完成通知" />
+                  </div>
+                  <div className="switch-row">
+                    <div>
+                      <div className="label">失败自动重试</div>
+                      <div className="hint">当前需人工在任务列表点「再次评估」</div>
+                    </div>
+                    <button className="switch" disabled aria-label="自动重试" />
+                  </div>
+                </div>
+              </div>
+
+              {/* 5 确认 */}
+              <div className={`pane ${step === 5 ? 'is-on' : ''}`}>
+                <div className="sec-title">提交前核对</div>
+                <dl style={{ margin: 0 }}>
+                  <div className="srow">
+                    <dt>评估类型</dt>
+                    <dd>
+                      {meta.label} <span className="tag tag-mono">{form.taskType}</span>
+                    </dd>
+                  </div>
+                  <div className="srow">
+                    <dt>目标 / 说明</dt>
+                    <dd className="mono">{form.subject || '—'}</dd>
+                  </div>
+                  {!!form.attachmentNames.length && (
+                    <div className="srow">
+                      <dt>附件</dt>
+                      <dd className="mono">{form.attachmentNames.join('、')}</dd>
+                    </div>
+                  )}
+                  {isAgent && (
+                    <div className="srow">
+                      <dt>智能体配置</dt>
+                      <dd>{form.agentId || '—'}</dd>
+                    </div>
+                  )}
+                  <div className="srow">
+                    <dt>研判模型</dt>
+                    <dd>{modelName}</dd>
+                  </div>
+                  <div className="srow">
+                    <dt>执行代理</dt>
+                    <dd>自动调度</dd>
+                  </div>
+                </dl>
+                <div className="hint" style={{ marginTop: 14 }}>
+                  提交后任务立即入库并开始执行；执行过程可在任务详情与「执行工作台」查看。
+                </div>
+              </div>
+            </div>
+
+            <div className="card-foot">
+              <span>
+                {step > 1 ? (
+                  <button className="btn btn-sm" onClick={() => go(step - 1)}>
+                    ← 上一步
+                  </button>
+                ) : (
+                  <span className="muted">第 1 步</span>
+                )}
+              </span>
+              <span style={{ display: 'flex', gap: 8 }}>
+                {step < 5 ? (
+                  <button className="btn btn-primary btn-sm" onClick={() => go(step + 1)}>
+                    下一步 →
+                  </button>
+                ) : (
+                  <button className="btn btn-primary btn-sm" disabled={submitting} onClick={handleSubmit}>
+                    {submitting ? '提交中…' : '开始评估'}
+                  </button>
+                )}
+              </span>
+            </div>
+          </div>
+
+          {/* 右侧摘要 */}
+          <aside>
+            <div className="card summary">
+              <div className="card-head">
+                <div className="card-title">配置摘要</div>
+                <span className="card-sub">实时</span>
+              </div>
+              <div className="card-body" style={{ paddingTop: 6 }}>
+                <dl style={{ margin: 0 }}>
+                  <div className="srow">
+                    <dt>类型</dt>
+                    <dd>{meta.label}</dd>
+                  </div>
+                  <div className="srow">
+                    <dt>目标</dt>
+                    <dd className="mono">{form.subject ? (form.subject.length > 26 ? `${form.subject.slice(0, 26)}…` : form.subject) : '未填写'}</dd>
+                  </div>
+                  <div className="srow">
+                    <dt>附件</dt>
+                    <dd>{form.attachmentNames.length ? `${form.attachmentNames.length} 个` : '无'}</dd>
+                  </div>
+                  {isAgent && (
+                    <div className="srow">
+                      <dt>智能体</dt>
+                      <dd>{form.agentId || '未选择'}</dd>
+                    </div>
+                  )}
+                  <div className="srow">
+                    <dt>模型</dt>
+                    <dd>{modelName}</dd>
+                  </div>
+                </dl>
+              </div>
+              <div className="card-foot">
+                <span className="hint">提交后不可修改目标，可再次评估</span>
+                <button className="btn btn-primary btn-sm" disabled={submitting} onClick={handleSubmit}>
+                  {submitting ? '提交中' : '开始'}
+                </button>
+              </div>
+            </div>
+
+            <div className="card" style={{ marginTop: 14 }}>
+              <div className="card-head">
+                <div className="card-title">当前输入要求</div>
+              </div>
+              <div className="card-body">
+                <ul className="notice-list" style={{ paddingLeft: 15, color: 'var(--ink-2)' }}>
+                  {needSubject && <li>需要可访问的目标地址</li>}
+                  {needAttachment && <li>需要技能包 zip 附件</li>}
+                  {needAgent && <li>需要先在知识库配置智能体</li>}
+                  {isModel && <li>需要可用的模型接口与 API Key</li>}
+                  <li>研判模型必填，影响结果解读质量</li>
+                </ul>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </ConsoleShell>
+  );
+};
+
+export default NewTaskPage;
