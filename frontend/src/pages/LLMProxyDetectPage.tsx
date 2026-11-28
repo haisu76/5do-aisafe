@@ -1024,7 +1024,7 @@ const LLMProxyDetectPage: React.FC = () => {
               {/* Centered title & meta */}
               <div className="flex flex-col items-center text-center">
                 <div className="flex items-center justify-center gap-2 mb-4 mt-2">
-                  <img src="/images/logo-white.png" alt="5Do" className="w-8 h-8 mr-2 flex-shrink-0" />
+                  <img src="/images/logo-d-monogram-on-dark.svg" alt="5Do" className="w-8 h-8 mr-2 flex-shrink-0" />
                   <h1 className="text-3xl font-bold text-white flex items-center">
                     <span
                       className="mr-4 relative"

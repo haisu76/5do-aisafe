@@ -60,11 +60,7 @@ export const TopBar: React.FC<{ runningCount?: number }> = ({ runningCount }) =>
     <header className="topbar">
       <div className="topbar-in">
         <Link className="brand" to="/">
-          <span className="brand-mark">5</span>
-          <span className="brand-name">
-            5<em>Do</em>
-          </span>
-          <span className="brand-div" />
+          <img className="brand-mark" src="/images/logo-d-monogram-on-light.svg" alt="5Do" />
           <span className="brand-sub">AI安全综合评估平台</span>
         </Link>
 

@@ -18,7 +18,7 @@ const Header: React.FC<HeaderProps> = ({
 }) => {
   const { t } = useTranslation();
   const baseUrl = import.meta.env.BASE_URL || '/';
-  const logoSrc = `${baseUrl.replace(/\/$/, '')}/images/logo.png`;
+  const logoSrc = `${baseUrl.replace(/\/$/, '')}/images/logo-d-monogram-on-light.svg`;
   const defaultBackButtonText = t('help.backToHome');
   const handleBackClick = () => {
     if (onBackClick) {

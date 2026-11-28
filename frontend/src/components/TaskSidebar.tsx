@@ -394,7 +394,7 @@ const TaskSidebar: React.FC = () => {
       <div className="p-3">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center">
-            <img src="/images/logo.png" alt="5Do" className="w-5 h-5 mr-2 relative" style={{ top: '1px' }} />
+            <img src="/images/logo-d-monogram-on-light.svg" alt="5Do" className="w-5 h-5 mr-2 relative" style={{ top: '1px' }} />
             <h2
               className='text-base font-semibold brand-gradient-text whitespace-nowrap'
               style={{ fontFamily: 'tencentSans', letterSpacing: '0.02em' }}

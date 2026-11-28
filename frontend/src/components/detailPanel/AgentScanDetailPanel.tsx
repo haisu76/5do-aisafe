@@ -313,7 +313,7 @@ const AgentScanDetailPanel: React.FC<AgentScanDetailPanelProps> = ({
                   <div className="bg-[#7B72F0] text-white p-8 pb-24 shadow-sm relative overflow-hidden rounded-t-2xl">
                       <div className="flex flex-col items-center text-center relative z-10">
                           <div className="flex items-center justify-center gap-2 mb-4 mt-6">
-                             <img src="/images/logo-white.png" alt="5Do" className="w-8 h-8 mr-2 flex-shrink-0" />
+                             <img src="/images/logo-d-monogram-on-dark.svg" alt="5Do" className="w-8 h-8 mr-2 flex-shrink-0" />
                              <h1 className="text-3xl font-bold flex items-center">
                                 <span className="mr-4 relative" style={{ fontFamily: 'tencentSans', letterSpacing: '0.1em', top: '-2px', fontSize: '30px' }}>5Do</span>
                                 {t('agentScan.title')}

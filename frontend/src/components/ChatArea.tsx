@@ -1658,7 +1658,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({ selectedStep, onStepSelect, onMcpRe
                     <div className="max-w-[80%] p-3">
                       <div className='flex items-center mb-3'>
                         <img
-                          src='/images/logo.png'
+                          src='/images/logo-d-monogram-on-light.svg'
                           className='w-5 h-5'
                           style={{ verticalAlign: 'middle', marginBottom: '1px' }}
                         />
@@ -1680,7 +1680,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({ selectedStep, onStepSelect, onMcpRe
                   <div className='flex justify-start group'>
                     <div className='max-w-[85%] w-full'>
                       <div className='flex items-baseline mb-3'>
-                        <img src='/images/logo.png' className='w-5 h-5 relative' style={{ 
+                        <img src='/images/logo-d-monogram-on-light.svg' className='w-5 h-5 relative' style={{ 
                         top: '5px' }} />
                         <span
                           className='text-sm font-[tencentSans] brand-gradient-text ml-2'
@@ -1737,7 +1737,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({ selectedStep, onStepSelect, onMcpRe
                   <div className='flex justify-start group'>
                     <div className='max-w-[85%] w-full'>
                       <div className='flex items-baseline mb-3'>
-                        <img src='/images/logo.png' className='w-5 h-5 relative' style={{ 
+                        <img src='/images/logo-d-monogram-on-light.svg' className='w-5 h-5 relative' style={{ 
                         top: '5px' }} />
                         <span
                           className='text-sm font-[tencentSans] brand-gradient-text ml-2'

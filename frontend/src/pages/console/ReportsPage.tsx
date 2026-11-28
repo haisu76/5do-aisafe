@@ -121,7 +121,7 @@ const ReportsPage: React.FC = () => {
       footer{margin-top:28px;color:#A8ADB0;font-size:11px;border-top:1px solid #E1E1D9;padding-top:10px}
     </style></head><body>
       <h1>${escapeHtml(task.title || meta.label)}</h1>
-      <div class="sub">5Do AI安全综合评估平台 · ${meta.label}（${escapeHtml(detail?.taskType || '')}） · 任务号 ${escapeHtml(
+      <div class="sub"><svg viewBox="0 0 64 64" width="15" height="15" style="vertical-align:-3px;margin-right:6px"><path fill-rule="evenodd" fill="#0F3D38" d="M15 11H30A21 21 0 0 1 30 53H15Z M45 32L36.02 44.36L21.48 39.64L21.48 24.36L36.02 19.64Z"/></svg>5Do AI安全综合评估平台 · ${meta.label}（${escapeHtml(detail?.taskType || '')}） · 任务号 ${escapeHtml(
       shortTaskNo(task.sessionId),
     )}</div>
       <table>

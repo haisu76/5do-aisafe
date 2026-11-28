@@ -363,7 +363,7 @@ const McpStepDetail: React.FC<McpStepDetailProps> = ({
                 animation: 'pulse 6s ease-in-out infinite'
               }}></div>
               <h1 className='text-xl sm:text-2xl md:text-3xl font-bold flex items-center justify-center w-full overflow-hidden'>
-                <img src="/images/logo-white.png" alt="5Do" className="w-6 h-6 sm:w-8 sm:h-8 mr-2 flex-shrink-0" />
+                <img src="/images/logo-d-monogram-on-dark.svg" alt="5Do" className="w-6 h-6 sm:w-8 sm:h-8 mr-2 flex-shrink-0" />
                 <span className="truncate" style={{ letterSpacing: '0.1em' }}><span className="text-md mr-4 relative" style={{ fontFamily: 'tencentSans', letterSpacing: '0.1em', top: '-2px' }}>5Do</span> {scanResultText}</span>
               </h1>
               {mcpResult.target && (

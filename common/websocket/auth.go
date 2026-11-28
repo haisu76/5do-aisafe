@@ -594,8 +594,7 @@ background:linear-gradient(180deg,#0F3D38 0%%,#13403A 58%%,#0C332F 100%%);color:
 .side::after{content:"";position:absolute;right:-90px;bottom:-110px;width:300px;height:300px;border-radius:50%%;
 background:radial-gradient(circle at 50%% 50%%,rgba(255,255,255,.15),rgba(255,255,255,0) 65%%)}
 .brand{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
-.mark{width:30px;height:30px;border-radius:7px;background:rgba(255,255,255,.14);display:grid;place-items:center;
-font:700 13px/1 "Cascadia Mono",Consolas,monospace;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.mark{width:30px;height:30px;display:grid;place-items:center}
 .brand b{font-size:15px;font-weight:650;letter-spacing:-.01em}
 .brand em{font-style:normal;color:#BFE0D4}
 .side h1{margin:0;font-family:"Source Han Serif SC","Songti SC",Georgia,serif;font-size:29px;font-weight:600;
@@ -629,7 +628,7 @@ font:11px/1.6 "Cascadia Mono",Consolas,monospace;color:#A8ADB0}
 <body>
 <div class="shell">
   <section class="side">
-    <div class="brand"><span class="mark">5</span><b>5<em>Do</em></b></div>
+    <div class="brand"><span class="mark"><svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><path fill-rule="evenodd" fill="#E6EFEA" d="M15 11H30A21 21 0 0 1 30 53H15Z M45 32L36.02 44.36L21.48 39.64L21.48 24.36L36.02 19.64Z"/></svg></span><b>5<em>Do</em></b></div>
     <h1>AI安全<br>综合评估平台</h1>
     <p>面向大模型应用与基础设施的自动化风险评估，覆盖任务编排、证据留存与报告归档。</p>
     <ul class="pts">
