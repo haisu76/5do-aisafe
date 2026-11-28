@@ -11,6 +11,7 @@ import NewTaskPage from '../pages/console/NewTaskPage';
 import TaskDetailPage from '../pages/console/TaskDetailPage';
 import ReportsPage from '../pages/console/ReportsPage';
 import WorkspacePage from '../pages/console/WorkspacePage';
+import SettingsPage from '../pages/console/SettingsPage';
 import { Toaster } from './ui/sonner';
 import { isDocSiteMode, extraRoutes } from '@/config/privateModules';
 import '../styles/console.css';
@@ -35,6 +36,7 @@ const ConsoleRoutes: React.FC = () => (
     <Route path="reports" element={<ReportsPage />} />
     <Route path="workspace" element={<WorkspacePage />} />
     <Route path="workspace/:sessionId" element={<WorkspacePage />} />
+    <Route path="settings" element={<SettingsPage />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
 );

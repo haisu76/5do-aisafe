@@ -694,9 +694,19 @@
   .c5 .summary { position: static; }
   .c5 .pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 1280px) {
+  /* 导航改为第二行横向排列，避免窄屏下被挤出视口而完全看不到 */
+  .c5 .topbar-in { flex-wrap: wrap; height: auto; padding: 9px 22px 0; }
+  .c5 .nav { order: 3; flex: 1 0 100%; overflow-x: auto; padding: 2px 0 7px; scrollbar-width: none; }
+  .c5 .nav::-webkit-scrollbar { display: none; }
+  .c5 .nav a { flex-shrink: 0; }
+  .c5 .nav a.is-active::after { bottom: -5px; }
+  .c5 .nav a.nav-soon { display: none; }
+}
 @media (max-width: 960px) {
   .c5 .metrics { grid-template-columns: repeat(2, 1fr); }
-  .c5 .nav { display: none; }
+  .c5 .brand-sub { display: none; }
+  .c5 .env { display: none; }
   .c5 .g-2, .c5 .g-3 { grid-template-columns: minmax(0, 1fr); }
   .c5 .kv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .c5 .steps { flex-wrap: wrap; }

@@ -76,6 +76,13 @@ func RunWebServer(options *version.Options) {
 		log.Fatalf("初始化tasks表失败: %v", err)
 	}
 
+	// 账号体系：接入 users 表并确保兜底管理员存在（口令来自 auth.json / 环境变量）
+	authCfg.attachStore(taskStore)
+	if err := authCfg.bootstrapAdmin(); err != nil {
+		log.Errorf("初始化兜底管理员失败: trace_id=system_startup, error=%v", err)
+	}
+	registerUserRoutes(r, authCfg)
+
 	// 初始化模型存储
 	modelStore := database.NewModelStore(db)
 	if err := modelStore.Init(); err != nil {
@@ -403,15 +410,23 @@ func serveStaticFallback(c *gin.Context) {
 // 配置身份认证中间件
 func setupIdentityMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// 优先从请求头获取username字段
-		username := c.GetHeader("username")
-
-		// 如果都没有，使用默认的公共用户
+		// 1. 优先使用登录会话中的身份（由 authMiddleware 写入）
+		username := c.GetString(authUserKey)
+		role := c.GetString(authRoleKey)
+		// 2. 本机回环内部调用（agent / 扫描器 / 第三方 taskapi）允许通过请求头透传身份
+		if username == "" && isLoopback(realRemoteIP(c.Request)) {
+			username = strings.TrimSpace(c.GetHeader("username"))
+		}
+		// 3. 都没有时使用默认的公共用户（仅未启用鉴权或内部调用场景）
 		if username == "" {
 			username = "public_user"
+			role = "public"
 		}
-		// 存储到gin上下文
+		if role == "" {
+			role = "user"
+		}
 		c.Set("username", username)
+		c.Set("role", role)
 		c.Next()
 	}
 }

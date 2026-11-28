@@ -34,34 +34,38 @@ const (
 
 // User 用户表（扩展版本）
 type User struct {
-	UserID     string `gorm:"primaryKey;column:user_id" json:"user_id"`
-	Username   string `gorm:"column:username;not null;uniqueIndex" json:"username"`        // 用户名（唯一）
-	Email      string `gorm:"column:email;not null;uniqueIndex" json:"email"`              // 邮箱（唯一）
-	IsActive   bool   `gorm:"column:is_active;not null;default:true" json:"is_active"`     // 是否激活
-	FirstLogin bool   `gorm:"column:first_login;not null;default:true" json:"first_login"` // 是否首次登录，默认true
-	CreatedAt  int64  `gorm:"column:created_at;not null" json:"created_at"`                // 创建时间
+	UserID      string `gorm:"primaryKey;column:user_id" json:"user_id"`
+	Username    string `gorm:"column:username;not null;uniqueIndex" json:"username"`        // 用户名（唯一）
+	Email       string `gorm:"column:email;not null;uniqueIndex" json:"email"`              // 邮箱（唯一）
+	PasswordSHA string `gorm:"column:password_sha;not null;default:''" json:"-"`            // 口令摘要（sha256 十六进制，不下发前端）
+	Role        string `gorm:"column:role;not null;default:'user'" json:"role"`             // 角色：admin / user
+	IsActive    bool   `gorm:"column:is_active;not null;default:true" json:"is_active"`     // 是否激活
+	FirstLogin  bool   `gorm:"column:first_login;not null;default:true" json:"first_login"` // 是否首次登录，默认true
+	LastLoginAt int64  `gorm:"column:last_login_at;not null;default:0" json:"last_login_at"` // 最近登录时间（毫秒）
+	CreatedAt   int64  `gorm:"column:created_at;not null" json:"created_at"`                // 创建时间
+	UpdatedAt   int64  `gorm:"column:updated_at;not null;default:0" json:"updated_at"`      // 最近更新时间（毫秒）
 }
 
 // Session 会话表（一个会话对应一个任务）
 type Session struct {
-	ID                string         `gorm:"primaryKey;column:id" json:"id"` // 会话ID，也是任务ID
-	Username          string         `gorm:"column:username;not null" json:"username"`
-	Title             string         `gorm:"column:title" json:"title"`
-	TaskType          string         `gorm:"column:task_type;not null" json:"task_type"`            // 任务类型
-	Content           string         `gorm:"column:content;not null" json:"content"`                // 任务内容
-	Params            datatypes.JSON `gorm:"column:params" json:"params"`                           // 任务参数
-	Attachments       datatypes.JSON `gorm:"column:attachments" json:"attachments"`                 // 附件
-	Status            string         `gorm:"column:status;not null;default:'todo'" json:"status"`   // todo, doing, done, error
-	AssignedAgent     string         `gorm:"column:assigned_agent" json:"assigned_agent"`           // 分配的Agent
-	CountryIsoCode    string         `gorm:"column:contry_iso_code" json:"countryIsoCode"`          // 标识语言
-	StartedAt         *int64         `gorm:"column:started_at" json:"started_at"`                   // 时间戳毫秒级
-	CompletedAt       *int64         `gorm:"column:completed_at" json:"completed_at"`               // 时间戳毫秒级
-	RiskSummary       string         `gorm:"column:risk_summary" json:"risk_summary"`               // 终态风险计数汇总（JSON），空表示结果中无风险等级字段
-	DeletedAt         *int64         `gorm:"column:deleted_at" json:"deleted_at"`                   // 软删除时间戳，nil 表示未删除
-	ReportPath        string         `gorm:"column:report_path" json:"report_path"`                 // 报告归档文件路径
-	ReportGeneratedAt *int64         `gorm:"column:report_generated_at" json:"report_generated_at"` // 报告归档生成时间戳
-	CreatedAt         int64          `gorm:"column:created_at;not null" json:"created_at"`          // 时间戳毫秒级
-	UpdatedAt         int64          `gorm:"column:updated_at;not null" json:"updated_at"`          // 时间戳毫秒级
+	ID             string         `gorm:"primaryKey;column:id" json:"id"` // 会话ID，也是任务ID
+	Username       string         `gorm:"column:username;not null" json:"username"`
+	Title          string         `gorm:"column:title" json:"title"`
+	TaskType       string         `gorm:"column:task_type;not null" json:"task_type"`          // 任务类型
+	Content        string         `gorm:"column:content;not null" json:"content"`              // 任务内容
+	Params         datatypes.JSON `gorm:"column:params" json:"params"`                         // 任务参数
+	Attachments    datatypes.JSON `gorm:"column:attachments" json:"attachments"`               // 附件
+	Status         string         `gorm:"column:status;not null;default:'todo'" json:"status"` // todo, doing, done, error
+	AssignedAgent  string         `gorm:"column:assigned_agent" json:"assigned_agent"`         // 分配的Agent
+	CountryIsoCode string         `gorm:"column:contry_iso_code" json:"countryIsoCode"`        // 标识语言
+	StartedAt      *int64         `gorm:"column:started_at" json:"started_at"`                 // 时间戳毫秒级
+	CompletedAt    *int64         `gorm:"column:completed_at" json:"completed_at"`             // 时间戳毫秒级
+	RiskSummary    string         `gorm:"column:risk_summary" json:"risk_summary"`             // 终态风险计数汇总（JSON），空表示结果中无风险等级字段
+	DeletedAt      *int64         `gorm:"column:deleted_at" json:"deleted_at"`                 // 软删除时间戳，nil 表示未删除
+	ReportPath     string         `gorm:"column:report_path" json:"report_path"`               // 报告归档文件路径
+	ReportGeneratedAt *int64      `gorm:"column:report_generated_at" json:"report_generated_at"` // 报告归档生成时间戳
+	CreatedAt      int64          `gorm:"column:created_at;not null" json:"created_at"`        // 时间戳毫秒级
+	UpdatedAt      int64          `gorm:"column:updated_at;not null" json:"updated_at"`        // 时间戳毫秒级
 
 	// 关联关系
 	User     User          `gorm:"foreignKey:Username" json:"user"`
@@ -131,8 +135,41 @@ func (s *TaskStore) createIndexes() error {
 // CreateUser 创建用户
 func (s *TaskStore) CreateUser(user *User) error {
 	now := time.Now().UnixMilli()
-	user.CreatedAt = now
+	if user.CreatedAt == 0 {
+		user.CreatedAt = now
+	}
+	if user.UpdatedAt == 0 {
+		user.UpdatedAt = now
+	}
+	if user.Role == "" {
+		user.Role = "user"
+	}
 	return s.db.Create(user).Error
+}
+
+// ListUsers 列出全部账号（按创建时间升序）
+func (s *TaskStore) ListUsers() ([]*User, error) {
+	var users []*User
+	err := s.db.Order("created_at ASC").Find(&users).Error
+	return users, err
+}
+
+// UpdateUser 按用户名更新指定字段
+func (s *TaskStore) UpdateUser(username string, updates map[string]interface{}) error {
+	updates["updated_at"] = time.Now().UnixMilli()
+	return s.db.Model(&User{}).Where("username = ?", username).Updates(updates).Error
+}
+
+// CountActiveAdmins 统计启用状态的管理员数量，用于避免把最后一个管理员停用/降级
+func (s *TaskStore) CountActiveAdmins() (int64, error) {
+	var count int64
+	err := s.db.Model(&User{}).Where("role = ? AND is_active = ?", "admin", true).Count(&count).Error
+	return count, err
+}
+
+// TouchUserLogin 记录最近登录时间
+func (s *TaskStore) TouchUserLogin(username string) error {
+	return s.db.Model(&User{}).Where("username = ?", username).Update("last_login_at", time.Now().UnixMilli()).Error
 }
 
 // GetUser 获取用户信息
@@ -477,10 +514,12 @@ func (s *TaskStore) visibleSessionsQuery(username string) *gorm.DB {
 		)
 	}
 
+	// 登录账号可见：自己创建的任务、demo-test 任务，以及与旧单账号模式一致的全量共享任务
 	return query.Where(
-		"username = ? OR username = ?",
+		"username = ? OR username = ? OR share = ?",
 		username,
 		demoTestUsername,
+		true,
 	)
 }
 

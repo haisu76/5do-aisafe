@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { getUserInfo } from '../../lib/userApi';
+import { MeInfo, fetchMe } from '../../lib/authApi';
 
 interface NavItem {
   key: string;
   to?: string;
   label: string;
   soon?: boolean;
+  adminOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
@@ -18,6 +19,7 @@ const NAV: NavItem[] = [
   { key: 'kb', label: '知识库', soon: true },
   { key: 'models', label: '模型管理', soon: true },
   { key: 'logs', label: '操作日志', soon: true },
+  { key: 'settings', to: '/settings', label: '设置', adminOnly: true },
 ];
 
 function activeKey(pathname: string) {
@@ -26,19 +28,32 @@ function activeKey(pathname: string) {
   if (pathname.startsWith('/tasks')) return 'tasks';
   if (pathname.startsWith('/reports') || pathname.startsWith('/report/')) return 'reports';
   if (pathname.startsWith('/workspace')) return 'workspace';
+  if (pathname.startsWith('/settings')) return 'settings';
   return '';
 }
 
 export const TopBar: React.FC<{ runningCount?: number }> = ({ runningCount }) => {
   const location = useLocation();
   const active = activeKey(location.pathname);
-  const user = (() => {
-    try {
-      return getUserInfo()?.username || 'admin';
-    } catch {
-      return 'admin';
-    }
-  })();
+  const [me, setMe] = useState<MeInfo | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchMe()
+      .then(info => {
+        if (alive) setMe(info);
+      })
+      .catch(() => {
+        /* 未登录时由全局 401 拦截跳转登录页 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const user = me?.user || '';
+  const isAdmin = me?.role === 'admin';
+  const navItems = NAV.filter(item => !item.adminOnly || isAdmin);
 
   return (
     <header className="topbar">
@@ -53,10 +68,11 @@ export const TopBar: React.FC<{ runningCount?: number }> = ({ runningCount }) =>
         </Link>
 
         <nav className="nav">
-          {NAV.map(item =>
+          {navItems.map(item =>
             item.soon ? (
               <a
                 key={item.key}
+                className="nav-soon"
                 href="#"
                 title="该模块在方案中属二期范围，本次未展开"
                 onClick={e => e.preventDefault()}
@@ -85,7 +101,13 @@ export const TopBar: React.FC<{ runningCount?: number }> = ({ runningCount }) =>
           )}
           <div className="user-chip">
             <span className="avatar">{(user || 'A').slice(0, 1).toUpperCase()}</span>
-            <span className="user-name">{user}</span>
+            <span className="user-name">
+              {user || '未登录'}
+              {isAdmin && <span className="tag tag-pine" style={{ marginLeft: 6 }}>管理员</span>}
+            </span>
+            <a className="link-btn" href="/logout" title="退出登录" style={{ marginLeft: 8 }}>
+              退出
+            </a>
           </div>
         </div>
       </div>
