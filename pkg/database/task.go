@@ -106,7 +106,7 @@ func (s *TaskStore) ResetRunningTasks() error {
 
 // Init 自动迁移任务相关表结构
 func (s *TaskStore) Init() error {
-	if err := s.db.AutoMigrate(&User{}, &Session{}, &TaskMessage{}); err != nil {
+	if err := s.db.AutoMigrate(&User{}, &Session{}, &TaskMessage{}, &OpLog{}); err != nil {
 		return err
 	}
 	return s.createIndexes()
@@ -122,6 +122,10 @@ func (s *TaskStore) createIndexes() error {
 		// TaskMessage 表索引
 		"CREATE INDEX IF NOT EXISTS idx_taskmessages_session_timestamp ON task_messages(session_id, timestamp)",
 		"CREATE INDEX IF NOT EXISTS idx_taskmessages_session_type ON task_messages(session_id, type)",
+		// OpLog 表索引
+		"CREATE INDEX IF NOT EXISTS idx_op_logs_ts ON op_logs(ts DESC)",
+		"CREATE INDEX IF NOT EXISTS idx_op_logs_actor_ts ON op_logs(actor, ts DESC)",
+		"CREATE INDEX IF NOT EXISTS idx_op_logs_action_ts ON op_logs(action, ts DESC)",
 	}
 
 	for _, sql := range indexes {

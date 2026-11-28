@@ -580,6 +580,8 @@ func HandleSaveAgentConfig(c *gin.Context) {
 		return
 	}
 
+	RecordOp(c, "config_update", "agent:"+name, "success", "user="+username)
+
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
 		"message": "Saved successfully and connectivity check passed",
@@ -616,6 +618,8 @@ func HandleDeleteAgentConfig(c *gin.Context) {
 		})
 		return
 	}
+
+	RecordOp(c, "config_delete", "agent:"+name, "success", "")
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,

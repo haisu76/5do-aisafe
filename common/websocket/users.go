@@ -84,7 +84,7 @@ func needAdmin(c *gin.Context, cfg *authConfig) bool {
 		return false
 	}
 	if role != authRoleAdmin {
-		cfg.audit(user, "user_admin", "", "forbidden "+c.Request.URL.Path, realRemoteIP(c.Request))
+		RecordOp(c, "user_admin", c.Request.URL.Path, "forbidden", "需要管理员权限")
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 			"status": 1, "message": "需要管理员权限", "data": nil,
 		})
@@ -197,7 +197,7 @@ func registerUserRoutes(r *gin.Engine, cfg *authConfig) {
 			return
 		}
 		actor, _ := currentUser(c)
-		cfg.audit(actor, "user_create", u.Username, "role="+role, realRemoteIP(c.Request))
+		RecordOp(c, "user_create", u.Username, "success", "role="+role+" actor="+actor)
 		c.JSON(http.StatusOK, gin.H{"status": 0, "message": "账号已创建", "data": userJSON(u)})
 	})
 
@@ -299,7 +299,7 @@ func registerUserRoutes(r *gin.Engine, cfg *authConfig) {
 			c.JSON(http.StatusInternalServerError, gin.H{"status": 1, "message": "更新账号失败: " + err.Error(), "data": nil})
 			return
 		}
-		cfg.audit(actor, "user_update", target, strings.Join(detail, ","), realRemoteIP(c.Request))
+		RecordOp(c, "user_update", target, "success", strings.Join(detail, ","))
 
 		updated, err := store.GetUser(target)
 		if err != nil || updated == nil {

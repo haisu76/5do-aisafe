@@ -82,6 +82,9 @@ func RunWebServer(options *version.Options) {
 		log.Errorf("初始化兜底管理员失败: trace_id=system_startup, error=%v", err)
 	}
 	registerUserRoutes(r, authCfg)
+	// 平台操作日志：统一落库 + 管理员查询接口
+	InitOpLog(taskStore, authCfg)
+	registerOpLogRoutes(r, authCfg)
 
 	// 初始化模型存储
 	modelStore := database.NewModelStore(db)

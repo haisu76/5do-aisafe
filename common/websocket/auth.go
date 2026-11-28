@@ -476,15 +476,17 @@ func registerAuthRoutes(r *gin.Engine, cfg *authConfig) {
 		ip := realRemoteIP(c.Request)
 		next := safeNext(c.PostForm("next"))
 		if failureLimited(ip) {
+			RecordOpAs(c, strings.TrimSpace(c.PostForm("username")), "", "login", strings.TrimSpace(c.PostForm("username")), "failed", "尝试次数过多，已限流")
 			c.Header("Content-Type", "text/html; charset=utf-8")
 			c.String(http.StatusTooManyRequests, renderLoginPage("", next, "尝试次数过多，请 5 分钟后再试"))
 			return
 		}
 		user := strings.TrimSpace(c.PostForm("username"))
 		pass := c.PostForm("password")
-		if _, ok := cfg.authenticate(user, pass); !ok {
+		role, ok := cfg.authenticate(user, pass)
+		if !ok {
 			recordFailure(ip)
-			cfg.audit(user, "login", user, "failed", ip)
+			RecordOpAs(c, user, "", "login", user, "failed", "账号或口令错误")
 			c.Header("Content-Type", "text/html; charset=utf-8")
 			c.String(http.StatusUnauthorized, renderLoginPage(user, next, "账号或口令错误"))
 			return
@@ -494,14 +496,14 @@ func registerAuthRoutes(r *gin.Engine, cfg *authConfig) {
 		if store := cfg.userStore(); store != nil {
 			_ = store.TouchUserLogin(user)
 		}
-		cfg.audit(user, "login", user, "success", ip)
+		RecordOpAs(c, user, role, "login", user, "success", "")
 		c.Redirect(http.StatusFound, next)
 	})
 
 	r.GET("/logout", func(c *gin.Context) {
 		if ck, err := c.Cookie(authCookieName); err == nil {
-			if user, _, ok := cfg.verifyToken(ck); ok {
-				cfg.audit(user, "logout", user, "success", realRemoteIP(c.Request))
+			if user, role, ok := cfg.verifyToken(ck); ok {
+				RecordOpAs(c, user, role, "logout", user, "success", "")
 			}
 		}
 		http.SetCookie(c.Writer, &http.Cookie{
@@ -555,7 +557,7 @@ func registerPasswordRoutes(r *gin.Engine, cfg *authConfig) {
 			c.JSON(http.StatusInternalServerError, gin.H{"status": 1, "message": "口令保存失败: " + err.Error(), "data": nil})
 			return
 		}
-		cfg.audit(user, "password_change", user, "self", realRemoteIP(c.Request))
+		RecordOp(c, "password_change", user, "success", "self")
 		// 换发当前会话的 Cookie（旧令牌因口令版本变化已失效）
 		setSessionCookie(c, cfg, user, cfg.versionFor(user))
 		c.JSON(http.StatusOK, gin.H{"status": 0, "message": "口令已更新", "data": nil})

@@ -84,3 +84,46 @@ export function changeMyPassword(oldPassword: string, newPassword: string): Prom
     body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
   });
 }
+
+export interface OpLogRow {
+  id: number;
+  ts: number;
+  actor: string;
+  role: string;
+  action: string;
+  target: string;
+  result: string;
+  detail: string;
+  ip: string;
+  ua: string;
+}
+
+export interface OpLogPage {
+  items: OpLogRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  actors: string[];
+  actions: string[];
+}
+
+export interface OpLogQuery {
+  from?: number;
+  to?: number;
+  actor?: string;
+  action?: string;
+  result?: string;
+  keyword?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export function listOpLogs(query: OpLogQuery = {}): Promise<OpLogPage> {
+  const search = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === '') return;
+    search.set(key, String(value));
+  });
+  const suffix = search.toString();
+  return request(`/oplogs${suffix ? `?${suffix}` : ''}`);
+}

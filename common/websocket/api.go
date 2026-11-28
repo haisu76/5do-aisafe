@@ -651,6 +651,7 @@ func SubmitTask(c *gin.Context, tm *TaskManager) {
 	err := tm.AddTaskApi(&taskReq)
 	if err != nil {
 		log.Errorf("task creation failed: sessionId=%s, error=%v", sessionId, err)
+		RecordOp(c, "task_create", sessionId, "failed", err.Error())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "task creation failed: " + err.Error(),
@@ -658,6 +659,7 @@ func SubmitTask(c *gin.Context, tm *TaskManager) {
 		})
 		return
 	}
+	RecordOp(c, "task_create", sessionId, "success", "via=taskapi type="+taskReq.Task+" owner="+username)
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
 		"message": "task created successfully",

@@ -283,6 +283,7 @@ func HandleTaskCreate(c *gin.Context, tm *TaskManager) {
 
 	// 验证sessionId格式
 	if !isValidSessionID(req.SessionID) {
+		RecordOp(c, "task_create", req.SessionID, "failed", "无效的会话ID格式")
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "无效的会话ID格式",
@@ -303,6 +304,7 @@ func HandleTaskCreate(c *gin.Context, tm *TaskManager) {
 	err := tm.AddTask(&req, traceID)
 	if err != nil {
 		log.Errorf("任务创建失败: trace_id=%s, sessionId=%s, username=%s, error=%v", traceID, req.SessionID, username, err)
+		RecordOp(c, "task_create", req.SessionID, "failed", err.Error())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "任务创建失败: " + err.Error(),
@@ -315,6 +317,8 @@ func HandleTaskCreate(c *gin.Context, tm *TaskManager) {
 
 	// 生成任务标题
 	title := tm.generateTaskTitle(&req)
+
+	RecordOp(c, "task_create", req.SessionID, "success", "type="+req.Task+" title="+title)
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
@@ -358,6 +362,7 @@ func HandleTerminateTask(c *gin.Context, tm *TaskManager) {
 	err := tm.TerminateTask(sessionId, username, traceID)
 	if err != nil {
 		log.Errorf("任务终止失败: trace_id=%s, sessionId=%s, username=%s, error=%v", traceID, sessionId, username, err)
+		RecordOp(c, "task_terminate", sessionId, "failed", err.Error())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "任务终止失败: " + err.Error(),
@@ -367,6 +372,8 @@ func HandleTerminateTask(c *gin.Context, tm *TaskManager) {
 	}
 
 	log.Infof("任务终止成功: trace_id=%s, sessionId=%s, username=%s", traceID, sessionId, username)
+
+	RecordOp(c, "task_terminate", sessionId, "success", "")
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
@@ -427,6 +434,7 @@ func HandleUpdateTask(c *gin.Context, tm *TaskManager) {
 	err := tm.UpdateTask(sessionId, &req, username, traceID)
 	if err != nil {
 		log.Errorf("任务信息更新失败: trace_id=%s, sessionId=%s, username=%s, error=%v", traceID, sessionId, username, err)
+		RecordOp(c, "task_update", sessionId, "failed", err.Error())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "任务信息更新失败: " + err.Error(),
@@ -436,6 +444,8 @@ func HandleUpdateTask(c *gin.Context, tm *TaskManager) {
 	}
 
 	log.Infof("任务信息更新成功: trace_id=%s, sessionId=%s, username=%s", traceID, sessionId, username)
+
+	RecordOp(c, "task_update", sessionId, "success", "")
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
@@ -476,6 +486,7 @@ func HandleDeleteTask(c *gin.Context, tm *TaskManager) {
 	err := tm.DeleteTask(sessionId, username, traceID)
 	if err != nil {
 		log.Errorf("任务删除失败: trace_id=%s, sessionId=%s, username=%s, error=%v", traceID, sessionId, username, err)
+		RecordOp(c, "task_delete", sessionId, "failed", err.Error())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "任务删除失败: " + err.Error(),
@@ -485,6 +496,8 @@ func HandleDeleteTask(c *gin.Context, tm *TaskManager) {
 	}
 
 	log.Infof("任务删除成功: trace_id=%s, sessionId=%s, username=%s", traceID, sessionId, username)
+
+	RecordOp(c, "task_delete", sessionId, "success", "软删除，按留存策略清理")
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
@@ -886,6 +899,7 @@ func HandleShare(c *gin.Context, tm *TaskManager) {
 		return
 	}
 	if username != session.Username {
+		RecordOp(c, "task_share", params.Session, "forbidden", "非任务所有者")
 		c.JSON(http.StatusForbidden, gin.H{
 			"status":  1,
 			"message": "无权限访问",
@@ -895,6 +909,7 @@ func HandleShare(c *gin.Context, tm *TaskManager) {
 	}
 	err = tm.taskStore.SetShare(params.Session, true)
 	if err != nil {
+		RecordOp(c, "task_share", params.Session, "failed", err.Error())
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"status":  1,
 			"message": "设置分享失败: " + err.Error(),
@@ -902,6 +917,7 @@ func HandleShare(c *gin.Context, tm *TaskManager) {
 		})
 		return
 	}
+	RecordOp(c, "task_share", params.Session, "success", "")
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
 		"message": "设置分享成功",

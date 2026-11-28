@@ -110,6 +110,7 @@ func HandleRerunTask(c *gin.Context, tm *TaskManager) {
 	traceID := getTraceID(c)
 	sessionId := c.Param("sessionId")
 	if sessionId == "" || !isValidSessionID(sessionId) {
+		RecordOp(c, "task_rerun", sessionId, "failed", "无效的会话ID格式")
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "无效的会话ID格式",
@@ -121,6 +122,7 @@ func HandleRerunTask(c *gin.Context, tm *TaskManager) {
 	username := c.GetString("username")
 	req, err := tm.RerunTask(sessionId, username, traceID)
 	if err != nil {
+		RecordOp(c, "task_rerun", sessionId, "failed", err.Error())
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "再次评估失败: " + err.Error(),
@@ -128,6 +130,8 @@ func HandleRerunTask(c *gin.Context, tm *TaskManager) {
 		})
 		return
 	}
+
+	RecordOp(c, "task_rerun", sessionId, "success", "new="+req.SessionID+" type="+req.Task)
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,

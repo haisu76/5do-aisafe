@@ -21,6 +21,7 @@ package websocket
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Tencent/AI-Infra-Guard/common/utils/models"
@@ -369,6 +370,8 @@ func HandleCreateModel(c *gin.Context, mm *ModelManager) {
 
 	log.Debugf("创建模型成功: trace_id=%s, modelID=%s, modelName=%s, username=%s", traceID, req.ModelID, req.Model.Model, username)
 
+	RecordOp(c, "model_create", req.ModelID, "success", "name="+req.Model.Model+" base_url="+req.Model.BaseURL)
+
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
 		"message": "模型创建成功",
@@ -532,6 +535,8 @@ func HandleUpdateModel(c *gin.Context, mm *ModelManager) {
 
 	log.Infof("更新模型成功: trace_id=%s, modelID=%s, username=%s", traceID, modelID, username)
 
+	RecordOp(c, "model_update", modelID, "success", "name="+req.Model.Model)
+
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
 		"message": "模型更新成功",
@@ -605,6 +610,8 @@ func HandleDeleteModel(c *gin.Context, mm *ModelManager) {
 	}
 
 	log.Infof("删除模型成功: trace_id=%s, modelIDs=%v, username=%s, deletedCount=%d", traceID, req.ModelIDs, username, deletedCount)
+
+	RecordOp(c, "model_delete", strings.Join(req.ModelIDs, ","), "success", "deleted="+strconv.FormatInt(deletedCount, 10))
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,

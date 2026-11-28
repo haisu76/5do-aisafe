@@ -4,15 +4,41 @@ import { EmptyState } from '../../components/console/ConsoleBits';
 import { fmtDateTime } from '../../lib/taskInsights';
 import {
   MeInfo,
+  OpLogRow,
   UserRow,
   changeMyPassword,
   createUser,
   fetchMe,
+  listOpLogs,
   listUsers,
   updateUser,
 } from '../../lib/authApi';
 
 const ROLE_LABEL: Record<string, string> = { admin: '管理员', user: '普通用户' };
+
+const ACTION_LABEL: Record<string, string> = {
+  login: '登录',
+  logout: '登出',
+  password_change: '修改口令',
+  task_create: '创建任务',
+  task_rerun: '再次评估',
+  task_update: '编辑任务',
+  task_delete: '删除任务',
+  task_terminate: '终止任务',
+  task_share: '分享任务',
+  user_create: '新增用户',
+  user_update: '用户变更',
+  user_admin: '越权访问',
+  model_create: '新增模型',
+  model_update: '修改模型',
+  model_delete: '删除模型',
+  config_update: '保存配置',
+  config_delete: '删除配置',
+};
+
+const RESULT_LABEL: Record<string, string> = { success: '成功', failed: '失败', forbidden: '拒绝' };
+
+const LOG_PAGE_SIZE = 20;
 
 const SettingsPage: React.FC = () => {
   const [me, setMe] = useState<MeInfo | null>(null);
@@ -24,6 +50,21 @@ const SettingsPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: '', email: '', password: '', role: 'user' });
   const [pwd, setPwd] = useState({ old: '', next: '', confirm: '' });
+  const [logRows, setLogRows] = useState<OpLogRow[]>([]);
+  const [logTotal, setLogTotal] = useState(0);
+  const [logActors, setLogActors] = useState<string[]>([]);
+  const [logActions, setLogActions] = useState<string[]>([]);
+  const [logPage, setLogPage] = useState(1);
+  const [logLoading, setLogLoading] = useState(false);
+  const [logErr, setLogErr] = useState('');
+  const [logFilters, setLogFilters] = useState({
+    actor: '',
+    action: '',
+    result: '',
+    keyword: '',
+    from: '',
+    to: '',
+  });
 
   const isAdmin = me?.role === 'admin';
 
@@ -51,12 +92,45 @@ const SettingsPage: React.FC = () => {
       });
   }, [reload]);
 
+  const loadLogs = useCallback(
+    (pageNum: number) => {
+      setLogLoading(true);
+      setLogErr('');
+      return listOpLogs({
+        actor: logFilters.actor || undefined,
+        action: logFilters.action || undefined,
+        result: logFilters.result || undefined,
+        keyword: logFilters.keyword.trim() || undefined,
+        from: logFilters.from ? new Date(logFilters.from).getTime() : undefined,
+        to: logFilters.to ? new Date(logFilters.to).getTime() : undefined,
+        page: pageNum,
+        pageSize: LOG_PAGE_SIZE,
+      })
+        .then(data => {
+          setLogRows(data?.items || []);
+          setLogTotal(data?.total || 0);
+          setLogActors(data?.actors || []);
+          setLogActions(data?.actions || []);
+          setLogPage(pageNum);
+        })
+        .catch((e: any) => setLogErr(`读取操作日志失败：${e?.message || e}`))
+        .finally(() => setLogLoading(false));
+    },
+    [logFilters],
+  );
+
+  useEffect(() => {
+    if (isAdmin) loadLogs(1);
+  }, [isAdmin, loadLogs]);
+
   const stats = useMemo(() => {
     const total = users.length;
     const active = users.filter(u => u.isActive).length;
     const admins = users.filter(u => u.role === 'admin' && u.isActive).length;
     return { total, active, admins };
   }, [users]);
+
+  const logTotalPages = Math.max(1, Math.ceil(logTotal / LOG_PAGE_SIZE));
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,8 +235,8 @@ const SettingsPage: React.FC = () => {
           <div>
             <h1 className="page-title">设置</h1>
             <p className="page-desc">
-              账号与访问控制。登录身份会写入任务归属，账号管理动作记入
-              <b> db/audit.log </b>审计日志。
+              账号与访问控制。登录身份会写入任务归属；关键操作统一记入
+              <b> 平台操作日志</b>，可按时间与操作人检索。
             </p>
           </div>
           {isAdmin && (
@@ -415,6 +489,183 @@ const SettingsPage: React.FC = () => {
                   </button>
                 </div>
               </form>
+            </div>
+
+            <div className="card mt">
+              <div className="card-head">
+                <span className="card-title">平台操作日志</span>
+                <span className="card-sub">
+                  登录/登出、任务、用户、模型与配置变更统一留痕；token、口令等敏感信息已脱敏
+                </span>
+              </div>
+              <div className="filters">
+                <select
+                  className="select"
+                  value={logFilters.actor}
+                  onChange={e => setLogFilters({ ...logFilters, actor: e.target.value })}
+                >
+                  <option value="">全部操作人</option>
+                  {logActors.map(name => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="select"
+                  value={logFilters.action}
+                  onChange={e => setLogFilters({ ...logFilters, action: e.target.value })}
+                >
+                  <option value="">全部动作</option>
+                  {logActions.map(action => (
+                    <option key={action} value={action}>
+                      {ACTION_LABEL[action] || action}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="select"
+                  value={logFilters.result}
+                  onChange={e => setLogFilters({ ...logFilters, result: e.target.value })}
+                >
+                  <option value="">全部结果</option>
+                  <option value="success">成功</option>
+                  <option value="failed">失败</option>
+                  <option value="forbidden">拒绝</option>
+                </select>
+                <input
+                  className="input"
+                  type="datetime-local"
+                  style={{ width: 190 }}
+                  value={logFilters.from}
+                  onChange={e => setLogFilters({ ...logFilters, from: e.target.value })}
+                  title="开始时间"
+                />
+                <span className="filter-count">至</span>
+                <input
+                  className="input"
+                  type="datetime-local"
+                  style={{ width: 190 }}
+                  value={logFilters.to}
+                  onChange={e => setLogFilters({ ...logFilters, to: e.target.value })}
+                  title="结束时间"
+                />
+                <input
+                  className="input"
+                  placeholder="搜索对象 / 说明"
+                  value={logFilters.keyword}
+                  onChange={e => setLogFilters({ ...logFilters, keyword: e.target.value })}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') loadLogs(1);
+                  }}
+                />
+                <span className="spacer" />
+                <span className="filter-count">
+                  共 <b>{logTotal}</b> 条
+                </span>
+                <button
+                  className="btn"
+                  onClick={() =>
+                    setLogFilters({ actor: '', action: '', result: '', keyword: '', from: '', to: '' })
+                  }
+                >
+                  重置
+                </button>
+                <button className="btn btn-primary" onClick={() => loadLogs(1)} disabled={logLoading}>
+                  {logLoading ? '查询中…' : '查询'}
+                </button>
+              </div>
+              <div className="card-body flush">
+                {logErr ? (
+                  <div className="notice">
+                    <div className="notice-title">{logErr}</div>
+                  </div>
+                ) : logLoading && logRows.length === 0 ? (
+                  <div className="empty loading">正在加载操作日志…</div>
+                ) : logRows.length === 0 ? (
+                  <EmptyState text="暂无符合条件的操作日志" />
+                ) : (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>时间</th>
+                          <th>操作人</th>
+                          <th>动作</th>
+                          <th>对象</th>
+                          <th>结果</th>
+                          <th>来源</th>
+                          <th>说明</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {logRows.map(row => (
+                          <tr key={row.id}>
+                            <td className="num">{fmtDateTime(row.ts)}</td>
+                            <td>
+                              <span className="t-name">{row.actor}</span>
+                              {row.role && <div className="t-meta">{ROLE_LABEL[row.role] || row.role}</div>}
+                            </td>
+                            <td>
+                              <span className="tag tag-mono">{ACTION_LABEL[row.action] || row.action}</span>
+                            </td>
+                            <td>
+                              <span className="mono" style={{ fontSize: 12 }} title={row.target}>
+                                {row.target || '—'}
+                              </span>
+                            </td>
+                            <td>
+                              <span
+                                className={`st ${
+                                  row.result === 'success'
+                                    ? 'st-done'
+                                    : row.result === 'forbidden'
+                                      ? 'st-stop'
+                                      : 'st-fail'
+                                }`}
+                              >
+                                {RESULT_LABEL[row.result] || row.result || '—'}
+                              </span>
+                            </td>
+                            <td>
+                              <span className="mono" style={{ fontSize: 12 }}>
+                                {row.ip || '—'}
+                              </span>
+                              {row.ua && (
+                                <div className="t-meta" title={row.ua}>
+                                  {row.ua.length > 28 ? `${row.ua.slice(0, 28)}…` : row.ua}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <span style={{ fontSize: 12.5 }} title={row.detail}>
+                                {row.detail || '—'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <div className="card-foot">
+                <span className="mono">AutoMigrate · op_logs</span>
+                <div className="pager">
+                  <button disabled={logPage <= 1 || logLoading} onClick={() => loadLogs(logPage - 1)}>
+                    ‹
+                  </button>
+                  <span>
+                    {logPage} / {logTotalPages}
+                  </span>
+                  <button
+                    disabled={logPage >= logTotalPages || logLoading}
+                    onClick={() => loadLogs(logPage + 1)}
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
             </div>
           </>
         )}
