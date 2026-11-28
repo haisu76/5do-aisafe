@@ -214,7 +214,6 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
   const [showHttpHeaderDialog, setShowHttpHeaderDialog] = useState(false);
   
   // State related to the model-management dialog
-  const [showModelManagementDialog, setShowModelManagementDialog] = useState(false);
   
   // State related to the plugin-management dialog
   const [showKnowledgeBaseDialog, setShowKnowledgeBaseDialog] = useState(false);
@@ -2025,7 +2024,7 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
                                 <div
                                   className='flex items-center space-x-2 p-2 hover:bg-gray-100 rounded cursor-pointer text-gray-600 flex-1'
                                   onClick={() => {
-                                    setShowModelManagementDialog(true);
+                                    window.open('/settings?tab=models', '_blank');
                                     setShowEvalModelMenu(false);
                                   }}
                                 >
@@ -2220,7 +2219,7 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
                                 <div
                                   className='flex items-center space-x-2 p-2 hover:bg-gray-100 rounded cursor-pointer text-gray-600 flex-1'
                                   onClick={() => {
-                                    setShowModelManagementDialog(true);
+                                    window.open('/settings?tab=models', '_blank');
                                     setShowModelMenu(false);
                                   }}
                                 >
@@ -2794,17 +2793,6 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
           headers={httpHeaders}
           onConfirm={handleHttpHeadersChange}
           onCancel={() => setShowHttpHeaderDialog(false)}
-        />
-        
-        {/* Model management dialog */}
-        <SettingsDialog
-          isOpen={showModelManagementDialog}
-          initialTab="models"
-          onClose={async () => {
-            setShowModelManagementDialog(false);
-            // After closing the dialog, force-reload the model list so the menu shows the latest data
-            await loadModels(true);
-          }}
         />
         
         {/* Agent management dialog */}

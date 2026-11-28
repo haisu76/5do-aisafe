@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
 import { EmptyState } from '../../components/console/ConsoleBits';
 import { ErrorNotice } from '../../components/console/FriendlyError';
@@ -59,7 +60,12 @@ const SETTING_TABS = [
 type SettingTab = (typeof SETTING_TABS)[number]['k'];
 
 const SettingsPage: React.FC = () => {
-  const [tab, setTab] = useState<SettingTab>('account');
+  // 支持 /settings?tab=models 深链（工作台的「管理模型」入口跳到这里）
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab') as SettingTab | null;
+  const [tab, setTab] = useState<SettingTab>(
+    requestedTab && SETTING_TABS.some(t => t.k === requestedTab) ? requestedTab : 'account',
+  );
   const [me, setMe] = useState<MeInfo | null>(null);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);

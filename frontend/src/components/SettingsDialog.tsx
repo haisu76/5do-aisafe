@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { 
   Settings, 
   Blocks, 
-  Database, 
   Globe,
   ScrollText,
   X,
@@ -12,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
 import { toast } from 'sonner';
-import ModelManagementSettings from './management/ModelManagementDialog';
+// 模型管理已收敛到主菜单「设置 → 模型配置」，工作台设置不再保留重复入口。
 import KnowledgeBaseSettings, { KnowledgeBaseSettingsRef } from './management/KnowledgeBaseDialog';
 import AgentManagementDialog from './management/AgentManagementDialog';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -23,7 +22,7 @@ const showUpdateDataButton = true;
 interface SettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: 'plugins' | 'models' | 'agents' | 'language' | 'changelog';
+  initialTab?: 'plugins' | 'agents' | 'language' | 'changelog';
 }
 
 const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDialogProps) => {
@@ -122,7 +121,6 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
   }, []);
 
   const menuItems = [
-    { id: 'models', icon: Database, label: t('task.modelConfig') },
     { id: 'agents', icon: Bot, label: t('task.agentConfig') },
     { id: 'plugins', icon: Blocks, label: t('task.pluginManagement') },
     { id: 'language', icon: Globe, label: t('language.switch') || 'Language' },
@@ -181,7 +179,6 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
                 </div>
                 <div className="flex-1 overflow-hidden relative flex flex-col">
                     {activeTab === 'plugins' && <KnowledgeBaseSettings ref={knowledgeBaseRef} />}
-                    {activeTab === 'models' && <ModelManagementSettings />}
                     {activeTab === 'agents' && <AgentManagementDialog />}
                     {activeTab === 'language' && (
                         <div className="p-6 flex flex-col items-center justify-center h-full">
