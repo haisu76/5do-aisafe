@@ -56,6 +56,7 @@ type Session struct {
 	CountryIsoCode string         `gorm:"column:contry_iso_code" json:"countryIsoCode"`        // 标识语言
 	StartedAt      *int64         `gorm:"column:started_at" json:"started_at"`                 // 时间戳毫秒级
 	CompletedAt    *int64         `gorm:"column:completed_at" json:"completed_at"`             // 时间戳毫秒级
+	RiskSummary    string         `gorm:"column:risk_summary" json:"risk_summary"`             // 终态风险计数汇总（JSON），空表示结果中无风险等级字段
 	CreatedAt      int64          `gorm:"column:created_at;not null" json:"created_at"`        // 时间戳毫秒级
 	UpdatedAt      int64          `gorm:"column:updated_at;not null" json:"updated_at"`        // 时间戳毫秒级
 
@@ -233,6 +234,22 @@ func (s *TaskStore) UpdateSessionAssignedAgent(sessionID string, agentID string)
 	}
 
 	return s.db.Model(&Session{}).Where("id = ?", sessionID).Updates(updates).Error
+}
+
+// UpdateSessionRiskSummary 写入任务终态的风险计数汇总（JSON 字符串）
+func (s *TaskStore) UpdateSessionRiskSummary(sessionID string, summary string) error {
+	return s.db.Model(&Session{}).Where("id = ?", sessionID).Update("risk_summary", summary).Error
+}
+
+// GetDoneSessionsMissingRiskSummary 读取已完成但还没有风险汇总的任务（用于启动时回填）
+func (s *TaskStore) GetDoneSessionsMissingRiskSummary(limit int) ([]*Session, error) {
+	var sessions []*Session
+	err := s.db.Select("id", "task_type", "status").
+		Where("(risk_summary IS NULL OR risk_summary = '') AND status = ?", "done").
+		Order("created_at desc").
+		Limit(limit).
+		Find(&sessions).Error
+	return sessions, err
 }
 
 // UpdateSession 更新会话信息

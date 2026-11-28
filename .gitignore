@@ -53,6 +53,6 @@ api-checker-data/
 ai-infra-guard
 ai-infra-guard.new
 ai-infra-guard.prev
-agent
+/agent
 .backup-*/
 *.log

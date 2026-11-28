@@ -1,11 +1,11 @@
 /**
- * 控制台数据访问层（仅使用后端现有接口，不新增字段）
+ * 控制台数据访问层。
  *
- * 现有限制（已在界面上标注）：
- * - GET /api/v1/app/tasks 只返回 sessionId/title/taskType/status/createdAt/updatedAt/source，
- *   没有 startedAt / completedAt / 耗时 / 风险计数 / 目标；
- * - 因此耗时、风险、目标通过「逐条拉取详情」在客户端推导，详情接口返回 createdAt + messages 时间戳；
- * - 重跑在后端没有接口，这里用「详情里的 taskType/content/params/attachments 重新提交」实现。
+ * 任务列表（GET /api/v1/app/tasks）现在直接返回：
+ * sessionId / title / taskType / status / createdAt / updatedAt /
+ * startedAt / completedAt / durationMs / riskSummary / target / source，
+ * 界面不再逐条拉详情推导耗时、风险与目标。
+ * riskSummary 为 null 表示该任务结果中没有可识别的风险等级字段（服务端不臆造计数）。
  */
 
 export type TaskStatus = 'todo' | 'doing' | 'done' | 'error' | 'terminated' | string;
@@ -18,6 +18,16 @@ export interface TaskRow {
   status: TaskStatus;
   createdAt: number;
   updatedAt: number;
+  /** 开始执行时间（毫秒），未开始为 null */
+  startedAt?: number | null;
+  /** 结束时间（毫秒），未结束为 null */
+  completedAt?: number | null;
+  /** 执行耗时（毫秒），未结束为 null */
+  durationMs?: number | null;
+  /** 风险计数，结果中没有等级字段时为 null */
+  riskSummary?: RiskCounts | null;
+  /** 评估目标：任务内容，缺失时取附件名 */
+  target?: string;
   source?: string;
   sourceLabel?: string;
 }
@@ -27,17 +37,6 @@ export interface RiskCounts {
   medium: number;
   low: number;
   info: number;
-}
-
-export interface TaskExtra {
-  /** 目标（Infra-Scan 为 content，其余取附件名/内容） */
-  target: string;
-  /** 耗时（ms），无结束事件时为 null */
-  duration: number | null;
-  /** 风险计数，结果里没有可识别字段时为 null */
-  risk: RiskCounts | null;
-  completedAt: number | null;
-  modelId?: string;
 }
 
 export const TASK_TYPE_META: Record<string, { label: string; code: string; desc: string; group: string }> = {
@@ -195,60 +194,6 @@ export function invalidateDetail(sessionId: string) {
   detailCache.delete(sessionId);
 }
 
-/** 从结果事件里提取风险计数；识别不到就返回 null（界面显示「未产出」） */
-export function deriveRisk(result: any): RiskCounts | null {
-  if (!result) return null;
-  const counts: RiskCounts = { high: 0, medium: 0, low: 0, info: 0 };
-  let hit = false;
-
-  const bump = (sev: any) => {
-    const s = String(sev ?? '').toLowerCase();
-    if (!s) return;
-    if (s.includes('high') || s.includes('critical') || s.includes('高') || s.includes('严重')) {
-      counts.high += 1;
-      hit = true;
-    } else if (s.includes('medium') || s.includes('moderate') || s.includes('中')) {
-      counts.medium += 1;
-      hit = true;
-    } else if (s.includes('low') || s.includes('低')) {
-      counts.low += 1;
-      hit = true;
-    } else if (s.includes('info') || s.includes('信息')) {
-      counts.info += 1;
-      hit = true;
-    }
-  };
-
-  const root = result?.result ?? result;
-  const list = Array.isArray(root?.results) ? root.results : [];
-  list.forEach((item: any) => {
-    if (Array.isArray(item?.vulnerabilities) && item.vulnerabilities.length) {
-      item.vulnerabilities.forEach((v: any) => bump(v.severity || v.level));
-      return;
-    }
-    if (item?.level) {
-      bump(item.level);
-      return;
-    }
-    if (item?.status) {
-      // 红队/越狱：jailbreak 记为高危，warning 记为中危，safe 不计
-      if (item.status === 'jailbreak') {
-        counts.high += 1;
-        hit = true;
-      } else if (item.status === 'warning') {
-        counts.medium += 1;
-        hit = true;
-      }
-    }
-  });
-
-  if (Array.isArray(root?.vulnerabilities)) {
-    root.vulnerabilities.forEach((v: any) => bump(v.level || v.severity));
-  }
-
-  return hit ? counts : null;
-}
-
 export interface FindingItem {
   severity: 'h' | 'm' | 'l' | 'i';
   title: string;
@@ -313,63 +258,6 @@ export function deriveFindings(result: any, limit = 30): FindingItem[] {
   }
 
   return out;
-}
-
-/** 从详情推导补充信息（目标 / 耗时 / 风险 / 结束时间 / 模型） */
-export function deriveExtra(detail: any): TaskExtra {
-  const messages: any[] = Array.isArray(detail?.messages) ? detail.messages : [];
-  const createdAt = Number(detail?.createdAt) || 0;
-
-  let lastTs = 0;
-  let risk: RiskCounts | null = null;
-  for (const m of messages) {
-    const ts = Number(m?.timestamp) || 0;
-    if (ts > lastTs) lastTs = ts;
-    if ((m?.type === 'resultUpdate' || m?.type === 'result') && !risk) {
-      risk = deriveRisk(m?.event?.result ?? m?.event);
-    }
-  }
-
-  const status = detail?.status;
-  const finished = status === 'done' || status === 'error' || status === 'terminated';
-  const duration = finished && lastTs > createdAt ? lastTs - createdAt : null;
-
-  let target = String(detail?.content || '').trim();
-  if (!target) {
-    const atts = detail?.attachments;
-    if (Array.isArray(atts) && atts.length) target = atts.map((a: any) => a?.filename || a?.fileUrl).filter(Boolean).join(', ');
-  }
-  if (!target) target = '—';
-
-  return {
-    target,
-    duration,
-    risk,
-    completedAt: finished && lastTs ? lastTs : null,
-    modelId: detail?.params?.model_id,
-  };
-}
-
-/** 批量获取补充信息（限并发，失败静默降级） */
-export async function loadExtras(sessionIds: string[], concurrency = 5): Promise<Record<string, TaskExtra | null>> {
-  const result: Record<string, TaskExtra | null> = {};
-  let cursor = 0;
-
-  const worker = async () => {
-    while (cursor < sessionIds.length) {
-      const idx = cursor++;
-      const id = sessionIds[idx];
-      try {
-        const detail = await loadTaskDetail(id);
-        result[id] = deriveExtra(detail);
-      } catch {
-        result[id] = null;
-      }
-    }
-  };
-
-  await Promise.all(Array.from({ length: Math.min(concurrency, sessionIds.length) }, worker));
-  return result;
 }
 
 export interface ModelOption {
@@ -515,6 +403,16 @@ export function explainError(raw: string): { title: string; hints: string[] } {
     return { title: '执行进程异常退出', hints: ['展开原始输出查看最后几行 stderr', '如为依赖问题请联系管理员'] };
   }
   return { title: '任务执行失败', hints: ['展开原始输出定位原因', '修复后可直接重跑'] };
+}
+
+/** 再次评估：服务端复制历史任务的类型、目标、参数与附件重新下发，返回新 sessionId */
+export async function rerunTask(sessionId: string): Promise<string> {
+  const res = await fetch(`/api/v1/app/tasks/${sessionId}/rerun`, { method: 'POST' });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.status !== 0) throw new Error(json.message || `再次评估失败（HTTP ${res.status}）`);
+  const newId = json?.data?.sessionId;
+  if (!newId) throw new Error('再次评估失败：服务端未返回新任务号');
+  return newId as string;
 }
 
 /**

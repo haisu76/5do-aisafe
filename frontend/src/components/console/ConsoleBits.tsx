@@ -6,12 +6,12 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   return <span className={`st ${meta.cls}`}>{meta.text}</span>;
 };
 
-/** 列表用风险计数：无数据时明确标注「未产出」而不是显示 0 */
+/** 列表用风险计数：riskSummary 为 null 表示结果中没有可识别的等级字段，界面不做推断 */
 export const RiskChips: React.FC<{ risk?: RiskCounts | null; compact?: boolean }> = ({ risk, compact }) => {
   if (!risk) {
     return (
-      <span className="tag tag-dash" title="后端列表接口未返回风险统计，结果中也没有可识别的等级字段">
-        未产出
+      <span className="tag tag-dash" title="服务端风险汇总为空：该任务结果中没有可识别的风险等级字段">
+        —
       </span>
     );
   }
@@ -54,10 +54,6 @@ export const TypeTag: React.FC<{ type: string }> = ({ type }) => (
 );
 
 export const EmptyState: React.FC<{ text: string }> = ({ text }) => <div className="empty">{text}</div>;
-
-export const SkeletonText: React.FC<{ w?: number }> = ({ w = 42 }) => (
-  <span className="skeleton" style={{ width: w }} />
-);
 
 export const RISK_COLORS = {
   high: 'var(--danger)',

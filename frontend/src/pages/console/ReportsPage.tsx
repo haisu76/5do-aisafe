@@ -4,26 +4,18 @@ import { ConsoleShell } from '../../components/console/TopBar';
 import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/console/ConsoleBits';
 import {
   TaskRow,
-  TaskExtra,
+  RiskCounts,
   fetchTaskList,
-  loadExtras,
   loadTaskDetail,
   deriveFindings,
-  deriveRisk,
   fmtDateTime,
   fmtDuration,
   shortTaskNo,
   typeMeta,
 } from '../../lib/taskInsights';
 
-interface ReportRow {
-  task: TaskRow;
-  extra: TaskExtra | null | undefined;
-}
-
 const ReportsPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
-  const [extras, setExtras] = useState<Record<string, TaskExtra | null>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -34,12 +26,8 @@ const ReportsPage: React.FC = () => {
     fetchTaskList()
       .then(list => {
         if (!alive) return;
-        const done = list.filter(t => t.status === 'done');
-        setTasks(done);
+        setTasks(list.filter(t => t.status === 'done'));
         setLoading(false);
-        loadExtras(done.slice(0, 20).map(t => t.sessionId)).then(map => {
-          if (alive) setExtras(map);
-        });
       })
       .catch(e => {
         if (!alive) return;
@@ -51,12 +39,10 @@ const ReportsPage: React.FC = () => {
     };
   }, []);
 
-  const rows: ReportRow[] = useMemo(() => {
+  const rows = useMemo(() => {
     const k = kw.trim().toLowerCase();
-    return tasks
-      .filter(t => !k || String(t.title || '').toLowerCase().includes(k) || t.sessionId.includes(k))
-      .map(t => ({ task: t, extra: extras[t.sessionId] }));
-  }, [tasks, extras, kw]);
+    return tasks.filter(t => !k || String(t.title || '').toLowerCase().includes(k) || t.sessionId.includes(k));
+  }, [tasks, kw]);
 
   const stats = useMemo(() => {
     const now = new Date();
@@ -66,14 +52,13 @@ const ReportsPage: React.FC = () => {
     let durSum = 0;
     let durCount = 0;
     tasks.forEach(t => {
-      const e = extras[t.sessionId];
-      if (!e) return;
-      if (e.risk) {
+      const risk = t.riskSummary;
+      if (risk) {
         samples += 1;
-        if (e.risk.high > 0) withHigh += 1;
+        if (risk.high > 0) withHigh += 1;
       }
-      if (e.duration) {
-        durSum += e.duration;
+      if (t.durationMs) {
+        durSum += t.durationMs;
         durCount += 1;
       }
     });
@@ -84,7 +69,7 @@ const ReportsPage: React.FC = () => {
       samples,
       avg: durCount ? durSum / durCount : null,
     };
-  }, [tasks, extras]);
+  }, [tasks]);
 
   const buildHtml = async (task: TaskRow) => {
     const detail = await loadTaskDetail(task.sessionId, true);
@@ -96,12 +81,12 @@ const ReportsPage: React.FC = () => {
         break;
       }
     }
-    const risk = deriveRisk(result);
+    const risk: RiskCounts | null = detail?.riskSummary || null;
     const findings = deriveFindings(result, 100);
-    const meta = typeMeta(detail?.taskType || '');
-    const created = detail?.createdAt ? new Date(detail.createdAt).toLocaleString('zh-CN') : '—';
-    const lastTs = msgs.length ? Number(msgs[msgs.length - 1]?.timestamp) || 0 : 0;
-    const dur = lastTs && detail?.createdAt ? lastTs - detail.createdAt : null;
+    const meta = typeMeta(detail?.taskType || task.taskType || '');
+    const startedAt = Number(detail?.startedAt) || Number(detail?.createdAt) || 0;
+    const created = startedAt ? new Date(startedAt).toLocaleString('zh-CN') : '—';
+    const dur = typeof detail?.durationMs === 'number' ? detail.durationMs : null;
 
     const rowsHtml = findings
       .map(
@@ -136,9 +121,11 @@ const ReportsPage: React.FC = () => {
       shortTaskNo(task.sessionId),
     )}</div>
       <table>
-        <tr><th style="width:110px">目标</th><td class="mono">${escapeHtml(String(detail?.content || '—'))}</td></tr>
+        <tr><th style="width:110px">目标</th><td class="mono">${escapeHtml(String(detail?.target || detail?.content || '—'))}</td></tr>
         <tr><th>研判模型</th><td class="mono">${escapeHtml(String(detail?.params?.model_id || '—'))}</td></tr>
-        <tr><th>评估时间</th><td class="mono">${created}${dur ? ` · 耗时 ${fmtDuration(dur)}` : ''}</td></tr>
+        <tr><th>评估时间</th><td class="mono">${created}${dur ? ` · 耗时 ${fmtDuration(dur)}` : ''}${
+        detail?.completedAt ? ` · 结束于 ${new Date(detail.completedAt).toLocaleString('zh-CN')}` : ''
+      }</td></tr>
         <tr><th>Session</th><td class="mono">${escapeHtml(task.sessionId)}</td></tr>
       </table>
       <div class="kpi">
@@ -242,7 +229,7 @@ const ReportsPage: React.FC = () => {
           <div className="metric">
             <div className="metric-label">平均评估耗时</div>
             <div className="metric-value">{stats.avg ? fmtDuration(stats.avg) : '—'}</div>
-            <div className="metric-foot">按事件时间估算</div>
+            <div className="metric-foot">按服务端记录的开始/结束时间计算</div>
           </div>
         </div>
 
@@ -275,7 +262,7 @@ const ReportsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ task, extra }) => (
+                {rows.map(task => (
                   <tr key={task.sessionId}>
                     <td className="num">{shortTaskNo(task.sessionId).replace('#', '')}</td>
                     <td>
@@ -287,10 +274,10 @@ const ReportsPage: React.FC = () => {
                     <td>
                       <TypeTag type={task.taskType} />
                     </td>
-                    <td className="num">{fmtDateTime(task.createdAt)}</td>
-                    <td className="num">{extra === undefined ? '…' : fmtDuration(extra?.duration ?? null)}</td>
+                    <td className="num">{fmtDateTime(task.completedAt || task.createdAt)}</td>
+                    <td className="num">{task.durationMs == null ? '—' : fmtDuration(task.durationMs)}</td>
                     <td>
-                      <RiskChips risk={extra?.risk} compact />
+                      <RiskChips risk={task.riskSummary} compact />
                     </td>
                     <td className="right">
                       <div className="row-actions">

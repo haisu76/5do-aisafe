@@ -125,6 +125,9 @@ func RunWebServer(options *version.Options) {
 	// 将 TaskManager 注入到 AgentManager
 	agentManager.SetTaskManager(taskManager)
 
+	// 为历史已完成任务回填风险汇总（一次性，尽力而为，不阻塞启动）
+	go taskManager.BackfillRiskSummaries()
+
 	// API 版本分组
 	v1 := r.Group("/api/v1")
 	{
@@ -251,6 +254,10 @@ func RunWebServer(options *version.Options) {
 				// 终止任务接口
 				tasks.POST("/:sessionId/terminate", func(c *gin.Context) {
 					HandleTerminateTask(c, taskManager)
+				})
+				// 再次评估接口（复制历史任务参数重新下发）
+				tasks.POST("/:sessionId/rerun", func(c *gin.Context) {
+					HandleRerunTask(c, taskManager)
 				})
 			}
 			// 模型管理

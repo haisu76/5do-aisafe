@@ -4,9 +4,7 @@ import { ConsoleShell } from '../../components/console/TopBar';
 import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/console/ConsoleBits';
 import {
   TaskRow,
-  TaskExtra,
   fetchTaskList,
-  loadExtras,
   fmtDateTime,
   fmtDuration,
   fmtPercent,
@@ -55,7 +53,6 @@ const TrendChart: React.FC<{ days: { label: string; done: number; fail: number }
 
 const DashboardPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
-  const [extras, setExtras] = useState<Record<string, TaskExtra | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -63,16 +60,10 @@ const DashboardPage: React.FC = () => {
     let alive = true;
     setLoading(true);
     fetchTaskList()
-      .then(async list => {
+      .then(list => {
         if (!alive) return;
         setTasks(list);
         setLoading(false);
-        const sample = list
-          .filter(t => ['done', 'error', 'terminated'].includes(t.status))
-          .slice(0, 12)
-          .map(t => t.sessionId);
-        const map = await loadExtras(sample);
-        if (alive) setExtras(map);
       })
       .catch(err => {
         if (!alive) return;
@@ -113,24 +104,25 @@ const DashboardPage: React.FC = () => {
     const byType = new Map<string, number>();
     tasks.forEach(t => byType.set(t.taskType, (byType.get(t.taskType) || 0) + 1));
 
-    const durations = Object.values(extras)
-      .map(e => e?.duration)
+    const durations = tasks
+      .map(t => t.durationMs)
       .filter((v): v is number => typeof v === 'number' && v > 0);
     const avgDuration = durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : null;
 
     const riskTotal = { high: 0, medium: 0, low: 0, info: 0 };
     let riskSamples = 0;
-    Object.values(extras).forEach(e => {
-      if (!e?.risk) return;
+    tasks.forEach(t => {
+      const risk = t.riskSummary;
+      if (!risk) return;
       riskSamples += 1;
-      riskTotal.high += e.risk.high;
-      riskTotal.medium += e.risk.medium;
-      riskTotal.low += e.risk.low;
-      riskTotal.info += e.risk.info;
+      riskTotal.high += risk.high;
+      riskTotal.medium += risk.medium;
+      riskTotal.low += risk.low;
+      riskTotal.info += risk.info;
     });
 
     return { running, done, fail, successRate, days, byType, avgDuration, riskTotal, riskSamples, recentFinished: recentFinished.length };
-  }, [tasks, extras]);
+  }, [tasks]);
 
   const recent = useMemo(() => tasks.slice(0, 6), [tasks]);
   const riskSum = stats.riskTotal.high + stats.riskTotal.medium + stats.riskTotal.low + stats.riskTotal.info;
@@ -148,7 +140,7 @@ const DashboardPage: React.FC = () => {
             <h1 className="page-title">总览</h1>
             <p className="page-desc">
               当前共 <b>{tasks.length}</b> 条评估记录，其中 <b>{stats.running}</b> 个运行中；
-              风险统计来自最近 <b>{stats.riskSamples}</b> 个已完成任务的结果采样。
+              风险统计来自 <b>{stats.riskSamples}</b> 个含等级字段的已完成任务。
             </p>
           </div>
           <div className="head-actions">
@@ -199,8 +191,8 @@ const DashboardPage: React.FC = () => {
           <div className="metric">
             <div className="metric-label">平均耗时</div>
             <div className="metric-value">{stats.avgDuration ? fmtDuration(stats.avgDuration) : '—'}</div>
-            <div className="metric-foot" title="后端列表接口未返回开始/结束时间，这里按「创建时间 → 最后一条事件时间」估算">
-              采样 {Object.values(extras).filter(e => e?.duration).length} 个已完成任务
+            <div className="metric-foot" title="按服务端记录的开始时间到结束时间计算">
+              统计 {tasks.filter(t => typeof t.durationMs === 'number' && t.durationMs > 0).length} 个已完成任务
             </div>
           </div>
         </div>
@@ -266,7 +258,7 @@ const DashboardPage: React.FC = () => {
                         </td>
                         <td className="num">{fmtDateTime(t.createdAt)}</td>
                         <td>
-                          <RiskChips risk={extras[t.sessionId]?.risk} compact />
+                          <RiskChips risk={t.riskSummary} compact />
                         </td>
                       </tr>
                     ))}
@@ -291,14 +283,14 @@ const DashboardPage: React.FC = () => {
             <section className="card">
               <div className="card-head">
                 <div className="card-title">风险分布</div>
-                <span className="card-sub">采样 {stats.riskSamples} 个已完成任务</span>
+                <span className="card-sub">来自 {stats.riskSamples} 个含等级字段的已完成任务</span>
               </div>
               <div className="card-body">
                 {riskSum === 0 ? (
                   <div className="empty" style={{ padding: '22px 0' }}>
-                    暂无可解析的风险计数
+                    暂无风险计数
                     <div className="hint" style={{ marginTop: 6 }}>
-                      后端列表接口未返回风险统计，此处按任务结果中的等级字段聚合
+                      已完成任务的输出里没有可识别的风险等级字段
                     </div>
                   </div>
                 ) : (

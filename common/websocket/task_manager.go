@@ -198,6 +198,13 @@ func (tm *TaskManager) AddTaskApi(req *TaskCreateRequest) error {
 		return fmt.Errorf("无法更新session的assigned_agent")
 	}
 
+	// 5.1 展开模型与 Agent 参数（与 AddTask 分发路径保持一致）
+	enhancedParams, err := tm.enhanceTaskParams(req, "")
+	if err != nil {
+		tm.cleanupFailedTask(req.SessionID, "")
+		return err
+	}
+
 	// 6. 构造任务分配消息
 	taskMsg := WSMessage{
 		Type: WSMsgTypeTaskAssign,
@@ -205,7 +212,7 @@ func (tm *TaskManager) AddTaskApi(req *TaskCreateRequest) error {
 			SessionID:      req.SessionID,
 			TaskType:       req.Task,
 			Content:        req.Content,
-			Params:         req.Params,
+			Params:         enhancedParams,
 			Attachments:    req.Attachments,
 			Timeout:        3600,
 			CountryIsoCode: req.CountryIsoCode,
@@ -289,7 +296,55 @@ func (tm *TaskManager) dispatchTask(sessionId string, traceID string) error {
 		return fmt.Errorf("无法更新session的assigned_agent")
 	}
 
-	// 5. 处理params中的modelid，获取模型信息
+	// 5. 解析模型/Agent 参数（model_id → model，agent_id → agent_data）
+	enhancedParams, err := tm.enhanceTaskParams(task, traceID)
+	if err != nil {
+		return err
+	}
+
+	// 6. 构造任务分配消息
+	taskMsg := WSMessage{
+		Type: WSMsgTypeTaskAssign,
+		Content: TaskContent{
+			SessionID:      task.SessionID,
+			TaskType:       task.Task,
+			Content:        task.Content,
+			Params:         enhancedParams,
+			Attachments:    task.Attachments,
+			Timeout:        3600,
+			CountryIsoCode: task.CountryIsoCode,
+		},
+	}
+	log.Infof("任务分配消息: trace_id=%s, sessionId=%s, taskMsg=%+v", traceID, sessionId, taskMsg)
+
+	// 7. 直接发送给 Agent（简化：无重试，无额外健康检查）
+	selectedAgent.stateMu.RLock()
+	agentID := selectedAgent.agentID
+	isActive := selectedAgent.isActive
+	selectedAgent.stateMu.RUnlock()
+
+	if !isActive {
+		log.Errorf("选中的Agent已不活跃: trace_id=%s, sessionId=%s, agentId=%s", traceID, sessionId, agentID)
+		// 重置assigned_agent
+		tm.taskStore.UpdateSessionAssignedAgent(task.SessionID, "")
+		return fmt.Errorf("选中的Agent已不活跃: %s", agentID)
+	}
+
+	// 直接发送
+	err = selectedAgent.writeJSON(taskMsg)
+	if err != nil {
+		log.Errorf("下发任务给Agent失败: trace_id=%s, sessionId=%s, agentId=%s, error=%v", traceID, task.SessionID, agentID, err)
+		return fmt.Errorf("下发任务给 %s 失败: %v", agentID, err)
+	}
+
+	log.Infof("任务分发成功: trace_id=%s, sessionId=%s, agentId=%s", traceID, task.SessionID, agentID)
+	return nil
+}
+
+// enhanceTaskParams 把 params 里的 model_id / eval_model_id / agent_id 展开成 Agent 需要的完整参数（model / eval_model / agent_data）。
+// AddTask（SSE）与 AddTaskApi（API / 再次评估）两条下发路径共用，避免模型凭据只在其中一条路径被注入。
+func (tm *TaskManager) enhanceTaskParams(task *TaskCreateRequest, traceID string) (map[string]interface{}, error) {
+	sessionId := task.SessionID
 	enhancedParams := make(map[string]interface{})
 	for k, v := range task.Params {
 		enhancedParams[k] = v
@@ -330,7 +385,7 @@ func (tm *TaskManager) dispatchTask(sessionId string, traceID string) error {
 			case string:
 				modelInfo, err := addModel(v)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				enhancedParams["model"] = modelInfo
 			case []interface{}:
@@ -344,7 +399,7 @@ func (tm *TaskManager) dispatchTask(sessionId string, traceID string) error {
 					}
 					modelInfo, err := addModel(vv)
 					if err != nil {
-						return err
+						return nil, err
 					}
 					modelsList = append(modelsList, modelInfo)
 				}
@@ -358,7 +413,7 @@ func (tm *TaskManager) dispatchTask(sessionId string, traceID string) error {
 			if ok {
 				evalModelInfo, err := addModel(evalModelId)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				enhancedParams["eval_model"] = evalModelInfo
 			}
@@ -376,50 +431,14 @@ func (tm *TaskManager) dispatchTask(sessionId string, traceID string) error {
 				agentData, err := readAgentConfigContent(username, agentId)
 				if err != nil {
 					log.Errorf("获取Agent配置失败: trace_id=%s, sessionId=%s, agentID=%s, error=%v", traceID, sessionId, agentId, err)
-					return fmt.Errorf("获取Agent配置 '%s' 失败: %v", agentId, err)
+					return nil, fmt.Errorf("获取Agent配置 '%s' 失败: %v", agentId, err)
 				}
 				enhancedParams["agent_data"] = string(agentData)
 			}
 		}
 	}
 
-	// 6. 构造任务分配消息
-	taskMsg := WSMessage{
-		Type: WSMsgTypeTaskAssign,
-		Content: TaskContent{
-			SessionID:      task.SessionID,
-			TaskType:       task.Task,
-			Content:        task.Content,
-			Params:         enhancedParams,
-			Attachments:    task.Attachments,
-			Timeout:        3600,
-			CountryIsoCode: task.CountryIsoCode,
-		},
-	}
-	log.Infof("任务分配消息: trace_id=%s, sessionId=%s, taskMsg=%+v", traceID, sessionId, taskMsg)
-
-	// 7. 直接发送给 Agent（简化：无重试，无额外健康检查）
-	selectedAgent.stateMu.RLock()
-	agentID := selectedAgent.agentID
-	isActive := selectedAgent.isActive
-	selectedAgent.stateMu.RUnlock()
-
-	if !isActive {
-		log.Errorf("选中的Agent已不活跃: trace_id=%s, sessionId=%s, agentId=%s", traceID, sessionId, agentID)
-		// 重置assigned_agent
-		tm.taskStore.UpdateSessionAssignedAgent(task.SessionID, "")
-		return fmt.Errorf("选中的Agent已不活跃: %s", agentID)
-	}
-
-	// 直接发送
-	err = selectedAgent.writeJSON(taskMsg)
-	if err != nil {
-		log.Errorf("下发任务给Agent失败: trace_id=%s, sessionId=%s, agentId=%s, error=%v", traceID, task.SessionID, agentID, err)
-		return fmt.Errorf("下发任务给 %s 失败: %v", agentID, err)
-	}
-
-	log.Infof("任务分发成功: trace_id=%s, sessionId=%s, agentId=%s", traceID, task.SessionID, agentID)
-	return nil
+	return enhancedParams, nil
 }
 
 // HandleAgentEvent 处理来自Agent的事件
@@ -487,6 +506,10 @@ func (tm *TaskManager) HandleAgentEvent(sessionId string, eventType string, even
 				log.Infof("任务完成: sessionId=%s", sessionId)
 
 				// 监控相关代码已移除
+
+				// 结果事件到达时先在服务端汇总风险计数并落库，
+				// 列表/详情接口可直接读取，避免前端逐条拉详情推导。
+				tm.persistRiskSummary(sessionId, event)
 
 				// 更新任务状态为已完成
 				err := tm.taskStore.UpdateSessionStatus(sessionId, TaskStatusDone)
@@ -1085,14 +1108,6 @@ func (tm *TaskManager) GetUserTasks(username string, traceID string) ([]map[stri
 	var tasks []map[string]interface{}
 	for _, session := range sessions {
 		task := buildTaskSummary(session)
-
-		// 添加完成时间（如果任务已完成）
-		if session.CompletedAt != nil {
-			task["completedAt"] = *session.CompletedAt
-		} else {
-			task["completedAt"] = nil
-		}
-
 		tasks = append(tasks, task)
 	}
 	return tasks, nil
@@ -1111,14 +1126,6 @@ func (tm *TaskManager) GetUserTasksByType(username string, taskType string, trac
 	var tasks []map[string]interface{}
 	for _, session := range sessions {
 		task := buildTaskSummary(session)
-
-		// 添加完成时间（如果任务已完成）
-		if session.CompletedAt != nil {
-			task["completedAt"] = *session.CompletedAt
-		} else {
-			task["completedAt"] = nil
-		}
-
 		tasks = append(tasks, task)
 	}
 	return tasks, nil
@@ -1150,14 +1157,6 @@ func (tm *TaskManager) SearchUserTasksSimple(username string, searchParams datab
 	var tasks []map[string]interface{}
 	for _, session := range sessions {
 		task := buildTaskSummary(session)
-
-		// 添加完成时间（如果任务已完成）
-		if session.CompletedAt != nil {
-			task["completedAt"] = *session.CompletedAt
-		} else {
-			task["completedAt"] = nil
-		}
-
 		tasks = append(tasks, task)
 	}
 	return tasks, nil
@@ -1174,9 +1173,56 @@ func buildTaskSummary(session *database.Session) map[string]interface{} {
 		"countryIsoCode": session.CountryIsoCode,
 		"updatedAt":      session.UpdatedAt,
 		"createdAt":      session.CreatedAt,
+		"startedAt":      session.StartedAt,
+		"completedAt":    session.CompletedAt,
+		"durationMs":     resolveTaskDuration(session),
+		"riskSummary":    parseStoredRiskSummary(session.RiskSummary),
+		"target":         resolveTaskTarget(session),
 		"source":         source,
 		"sourceLabel":    sourceLabel,
 	}
+}
+
+// resolveTaskDuration 返回任务执行耗时（毫秒）；未结束的任务返回 nil
+func resolveTaskDuration(session *database.Session) *int64 {
+	if session.CompletedAt == nil {
+		return nil
+	}
+	start := session.CreatedAt
+	if session.StartedAt != nil {
+		start = *session.StartedAt
+	}
+	if *session.CompletedAt <= start {
+		return nil
+	}
+	d := *session.CompletedAt - start
+	return &d
+}
+
+// resolveTaskTarget 返回任务目标：优先取任务内容，其次取附件文件名
+func resolveTaskTarget(session *database.Session) string {
+	if target := strings.TrimSpace(session.Content); target != "" {
+		return target
+	}
+	if len(session.Attachments) == 0 {
+		return ""
+	}
+	var urls []string
+	if err := json.Unmarshal(session.Attachments, &urls); err != nil {
+		return ""
+	}
+	names := make([]string, 0, len(urls))
+	for _, u := range urls {
+		u = strings.TrimSpace(u)
+		if u == "" {
+			continue
+		}
+		if i := strings.LastIndexAny(u, "/\\"); i >= 0 {
+			u = u[i+1:]
+		}
+		names = append(names, u)
+	}
+	return strings.Join(names, ", ")
 }
 
 func decorateTaskTitle(title, sourceLabel string) string {
@@ -1436,6 +1482,11 @@ func (tm *TaskManager) GetTaskDetail(sessionId string, username string, traceID 
 		"status":         session.Status,
 		"countryIsoCode": session.CountryIsoCode,
 		"createdAt":      session.CreatedAt,
+		"startedAt":      session.StartedAt,
+		"completedAt":    session.CompletedAt,
+		"durationMs":     resolveTaskDuration(session),
+		"riskSummary":    parseStoredRiskSummary(session.RiskSummary),
+		"target":         resolveTaskTarget(session),
 		"content":        session.Content,
 		"params":         params,
 		"taskType":       session.TaskType,

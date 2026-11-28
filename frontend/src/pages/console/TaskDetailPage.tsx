@@ -3,9 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
 import { RiskBars, RiskChips, StatusBadge, TypeTag, EmptyState, RISK_COLORS } from '../../components/console/ConsoleBits';
 import {
-  deriveExtra,
   deriveFindings,
-  deriveRisk,
   deriveTimeline,
   explainError,
   fmtDateTime,
@@ -13,8 +11,7 @@ import {
   fmtTime,
   invalidateDetail,
   loadTaskDetail,
-  newSessionId,
-  submitTask,
+  rerunTask,
   typeMeta,
 } from '../../lib/taskInsights';
 
@@ -60,7 +57,6 @@ const TaskDetailPage: React.FC = () => {
     };
   }, [sessionId]);
 
-  const extra = useMemo(() => (detail ? deriveExtra(detail) : null), [detail]);
   const timeline = useMemo(() => (detail ? deriveTimeline(detail) : []), [detail]);
   const resultEvent = useMemo(() => {
     const msgs: any[] = Array.isArray(detail?.messages) ? detail.messages : [];
@@ -70,7 +66,9 @@ const TaskDetailPage: React.FC = () => {
     return null;
   }, [detail]);
   const findings = useMemo(() => deriveFindings(resultEvent, 40), [resultEvent]);
-  const risk = useMemo(() => deriveRisk(resultEvent), [resultEvent]);
+  const risk = detail?.riskSummary || null;
+  const target = String(detail?.target || detail?.content || '').trim();
+  const duration = typeof detail?.durationMs === 'number' ? detail.durationMs : null;
   const errorEvent = useMemo(() => {
     const msgs: any[] = Array.isArray(detail?.messages) ? detail.messages : [];
     for (let i = msgs.length - 1; i >= 0; i -= 1) {
@@ -100,22 +98,7 @@ const TaskDetailPage: React.FC = () => {
     setBusy(true);
     setErr('');
     try {
-      const params: Record<string, any> = {};
-      Object.entries(detail?.params || {}).forEach(([k, v]) => {
-        if (['model', 'eval_model', 'token', 'api_key', 'apiKey'].includes(k)) return;
-        params[k] = v;
-      });
-      const newId = newSessionId();
-      await submitTask({
-        id: `${Date.now()}-${Math.random().toString(16).slice(2, 12)}`,
-        sessionId: newId,
-        taskType: detail.taskType,
-        timestamp: Date.now(),
-        content: detail.content || '',
-        params,
-        attachments: (detail.attachments || []).map((a: any) => a?.fileUrl).filter(Boolean),
-        countryIsoCode: detail.countryIsoCode || 'zh',
-      });
+      const newId = await rerunTask(sessionId);
       navigate(`/tasks/${newId}`);
     } catch (e: any) {
       setErr(`再次评估失败：${e?.message || e}`);
@@ -157,7 +140,7 @@ const TaskDetailPage: React.FC = () => {
               <div className="dh-tags">
                 <StatusBadge status={status || 'todo'} />
                 <TypeTag type={detail?.taskType || ''} />
-                {extra?.risk ? <RiskChips risk={extra.risk} /> : <span className="tag tag-dash">未产出风险统计</span>}
+                {risk ? <RiskChips risk={risk} /> : <span className="tag tag-dash" title="该任务结果中没有可识别的风险等级字段">—</span>}
                 <span className="tag tag-mono">{sessionId.slice(0, 13)}</span>
                 {detail?.sourceLabel && <span className="tag">{detail.sourceLabel}</span>}
               </div>
@@ -178,8 +161,8 @@ const TaskDetailPage: React.FC = () => {
           <div className="kv-grid">
             <div className="kv">
               <div className="kv-k">目标</div>
-              <div className="kv-v mono" title={extra?.target}>
-                {extra?.target && extra.target.length > 26 ? `${extra.target.slice(0, 26)}…` : extra?.target || '—'}
+              <div className="kv-v mono" title={target}>
+                {target && target.length > 26 ? `${target.slice(0, 26)}…` : target || '—'}
               </div>
             </div>
             <div className="kv">
@@ -187,20 +170,16 @@ const TaskDetailPage: React.FC = () => {
               <div className="kv-v mono">{detail?.params?.model_id || detail?.params?.eval_model_id || '—'}</div>
             </div>
             <div className="kv">
-              <div className="kv-k">创建时间</div>
-              <div className="kv-v mono">{fmtDateTime(detail?.createdAt)}</div>
+              <div className="kv-k">开始时间</div>
+              <div className="kv-v mono">{fmtDateTime(detail?.startedAt || detail?.createdAt)}</div>
             </div>
             <div className="kv">
               <div className="kv-k">结束时间</div>
-              <div className="kv-v mono" title="后端详情接口未返回 completedAt，这里取最后一条事件时间">
-                {fmtDateTime(extra?.completedAt)}
-              </div>
+              <div className="kv-v mono">{fmtDateTime(detail?.completedAt)}</div>
             </div>
             <div className="kv">
               <div className="kv-k">耗时</div>
-              <div className="kv-v mono" title="按创建时间到最后一条事件时间估算">
-                {running ? '执行中' : fmtDuration(extra?.duration ?? null)}
-              </div>
+              <div className="kv-v mono">{running ? '执行中' : duration == null ? '—' : fmtDuration(duration)}</div>
             </div>
             <div className="kv">
               <div className="kv-k">事件数</div>
@@ -313,7 +292,7 @@ const TaskDetailPage: React.FC = () => {
             <section className="card">
               <div className="card-head">
                 <div className="card-title">风险摘要</div>
-                <span className="card-sub">{risk ? '来自结果事件' : '未产出'}</span>
+                <span className="card-sub">{risk ? '服务端汇总' : '结果未含等级字段'}</span>
               </div>
               <div className="card-body">
                 {risk ? (
@@ -324,7 +303,7 @@ const TaskDetailPage: React.FC = () => {
                       <i style={{ width: '100%', background: 'var(--paper-2)' }} />
                     </div>
                     <div className="hint">
-                      结果事件中没有等级字段（{meta.label} 的输出结构与其他类型不同）。
+                      服务端未从该任务结果中解析出风险等级（{meta.label} 的输出结构不含等级字段）。
                       可到报告页查看完整结果。
                     </div>
                   </>

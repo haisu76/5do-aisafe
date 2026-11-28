@@ -1,28 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
-import { RiskChips, StatusBadge, TypeTag, EmptyState, SkeletonText } from '../../components/console/ConsoleBits';
+import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/console/ConsoleBits';
 import {
   TaskRow,
-  TaskExtra,
   TASK_TYPE_ORDER,
   fetchTaskList,
-  loadTaskDetail,
-  loadExtras,
   fmtDateTime,
   fmtDuration,
-  newSessionId,
+  rerunTask,
   shortTaskNo,
-  submitTask,
   typeMeta,
-  typeShortLabel,
 } from '../../lib/taskInsights';
 
 const PAGE_SIZE = 10;
 
 const TaskListPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
-  const [extras, setExtras] = useState<Record<string, TaskExtra | null>>({});
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState('');
   const [type, setType] = useState('');
@@ -68,19 +62,6 @@ const TaskListPage: React.FC = () => {
   const safePage = Math.min(page, totalPages);
   const rows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  // 只为当前页的行拉详情（用于目标/耗时/风险），后端列表接口没有这些字段
-  useEffect(() => {
-    const ids = rows.map(r => r.sessionId).filter(id => !(id in extras));
-    if (!ids.length) return;
-    let alive = true;
-    loadExtras(ids).then(map => {
-      if (alive) setExtras(prev => ({ ...prev, ...map }));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [tasks, safePage, keyword, type, status]);
-
   const counts = useMemo(() => {
     const c = { all: tasks.length, doing: 0, done: 0, error: 0 };
     tasks.forEach(t => {
@@ -95,26 +76,8 @@ const TaskListPage: React.FC = () => {
     setBusy(task.sessionId);
     setErr('');
     try {
-      const detail = await loadTaskDetail(task.sessionId, true);
-      const params: Record<string, any> = {};
-      Object.entries(detail?.params || {}).forEach(([k, v]) => {
-        // 不带任何凭据字段，模型信息由后端按 model_id 重新注入
-        if (['model', 'eval_model', 'token', 'api_key', 'apiKey'].includes(k)) return;
-        params[k] = v;
-      });
-      const sessionId = newSessionId();
-      const payload = {
-        id: `${Date.now()}-${Math.random().toString(16).slice(2, 12)}`,
-        sessionId,
-        taskType: detail?.taskType || task.taskType,
-        timestamp: Date.now(),
-        content: detail?.content || '',
-        params,
-        attachments: (detail?.attachments || []).map((a: any) => a?.fileUrl).filter(Boolean),
-        countryIsoCode: detail?.countryIsoCode || 'zh',
-      };
-      await submitTask(payload);
-      navigate(`/tasks/${sessionId}`);
+      const newId = await rerunTask(task.sessionId);
+      navigate(`/tasks/${newId}`);
     } catch (e: any) {
       setErr(`再次评估失败：${e?.message || e}`);
     } finally {
@@ -222,8 +185,7 @@ const TaskListPage: React.FC = () => {
               </thead>
               <tbody>
                 {rows.map(t => {
-                  const extra = extras[t.sessionId];
-                  const target = extra ? extra.target : '';
+                  const target = t.target || '—';
                   return (
                     <tr key={t.sessionId}>
                       <td className="num">{shortTaskNo(t.sessionId).replace('#', '')}</td>
@@ -237,21 +199,17 @@ const TaskListPage: React.FC = () => {
                         <TypeTag type={t.taskType} />
                       </td>
                       <td>
-                        {extra === undefined ? (
-                          <SkeletonText w={72} />
-                        ) : (
-                          <span className="t-target" title={target}>
-                            {target.length > 22 ? `${target.slice(0, 22)}…` : target}
-                          </span>
-                        )}
+                        <span className="t-target" title={target}>
+                          {target.length > 22 ? `${target.slice(0, 22)}…` : target}
+                        </span>
                       </td>
                       <td>
                         <StatusBadge status={t.status} />
                       </td>
                       <td className="num">{fmtDateTime(t.createdAt)}</td>
-                      <td className="num">{extra === undefined ? '…' : fmtDuration(extra?.duration ?? null)}</td>
+                      <td className="num">{t.durationMs == null ? '—' : fmtDuration(t.durationMs)}</td>
                       <td>
-                        <RiskChips risk={extra?.risk} compact />
+                        <RiskChips risk={t.riskSummary} compact />
                       </td>
                       <td className="right">
                         <div className="row-actions">
@@ -313,8 +271,8 @@ const TaskListPage: React.FC = () => {
         </section>
 
         <p className="hint" style={{ marginTop: 10 }}>
-          说明：后端 <code>GET /api/v1/app/tasks</code> 目前只返回任务名、类型、状态与创建时间；
-          「目标 / 耗时 / 风险」为前端按任务详情与结果事件推导，标记为「未产出」表示结果中不含可识别的等级字段。
+          说明：目标、开始/结束时间、耗时与风险计数由 <code>GET /api/v1/app/tasks</code> 直接返回；
+          风险列为「—」表示该任务结果中不含可识别的等级字段（服务端不做推断）。
         </p>
       </main>
     </ConsoleShell>
