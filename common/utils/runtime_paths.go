@@ -14,6 +14,11 @@ const (
 	SkillScanDirEnv      = "AIG_SKILL_SCAN_DIR"
 	PromptSecurityDirEnv = "AIG_PROMPT_SECURITY_DIR"
 	UvBinEnv             = "AIG_UV_BIN"
+
+	AgentScanPythonEnv      = "AIG_AGENT_SCAN_PYTHON"
+	McpScanPythonEnv        = "AIG_MCP_SCAN_PYTHON"
+	SkillScanPythonEnv      = "AIG_SKILL_SCAN_PYTHON"
+	PromptSecurityPythonEnv = "AIG_PROMPT_SECURITY_PYTHON"
 )
 
 func ResolveAgentScanDir() (string, error) {
@@ -30,6 +35,25 @@ func ResolveSkillScanDir() (string, error) {
 
 func ResolvePromptSecurityDir() (string, error) {
 	return resolveRuntimeDir(PromptSecurityDirEnv, "/app/AIG-PromptSecurity", "AIG-PromptSecurity")
+}
+
+// ResolveScannerPython 返回扫描器独立虚拟环境的 Python 解释器。
+// 优先使用环境变量覆盖，其次回退到 <扫描器目录>/.venv/bin/python。
+// 阶段0：取代原先的 uv run --no-project（该方式不加载项目依赖，导致 ModuleNotFoundError）。
+func ResolveScannerPython(envName, dir string) (string, error) {
+	if override := strings.TrimSpace(os.Getenv(envName)); override != "" {
+		return override, nil
+	}
+	candidates := []string{
+		filepath.Join(dir, ".venv", "bin", "python"),
+		filepath.Join(dir, "venv", "bin", "python"),
+	}
+	for _, candidate := range candidates {
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("%s 缺少独立 Python 虚拟环境（期望 %s）；请先创建 venv，或设置环境变量 %s 指定解释器", dir, candidates[0], envName)
 }
 
 func ResolveUvBin() (string, error) {
