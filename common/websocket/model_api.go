@@ -20,6 +20,7 @@ package websocket
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,16 +29,17 @@ import (
 
 	"github.com/Tencent/AI-Infra-Guard/pkg/database"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 	"trpc.group/trpc-go/trpc-go/log"
 )
 
 // ModelInfo 模型信息（用于创建）
 type ModelInfo struct {
-	Model              string `json:"model" binding:"required"`
-	Token              string `json:"token" binding:"required"`
-	BaseURL            string `json:"base_url" binding:"required"`
-	Limit              int    `json:"limit"`
-	Note               string `json:"note"`
+	Model   string `json:"model" binding:"required"`
+	Token   string `json:"token" binding:"required"`
+	BaseURL string `json:"base_url" binding:"required"`
+	Limit   int    `json:"limit"`
+	Note    string `json:"note"`
 
 	// ExtraHeaders 随每个模型请求发送，例如 OpenRouter 的 X-Title
 	ExtraHeaders map[string]string `json:"extra_headers,omitempty"`
@@ -54,11 +56,11 @@ type CreateModelRequest struct {
 // UpdateModelInfo 模型信息（用于更新）
 // 这里不对 Token/BaseURL 使用 binding:"required"，以支持“只改名称等字段”的场景。
 type UpdateModelInfo struct {
-	Model              string `json:"model"`
-	Token              string `json:"token"`
-	BaseURL            string `json:"base_url"`
-	Limit              int    `json:"limit"`
-	Note               string `json:"note"`
+	Model   string `json:"model"`
+	Token   string `json:"token"`
+	BaseURL string `json:"base_url"`
+	Limit   int    `json:"limit"`
+	Note    string `json:"note"`
 
 	// ExtraHeaders 随每个模型请求发送，例如 OpenRouter 的 X-Title
 	ExtraHeaders map[string]string `json:"extra_headers,omitempty"`
@@ -139,7 +141,10 @@ func HandleGetModelList(c *gin.Context, mm *ModelManager) {
 
 	for _, model := range userModels {
 		item := map[string]interface{}{
-			"model_id": model.ModelID,
+			"model_id":   model.ModelID,
+			"is_default": model.IsDefault,
+			// 内置（db/model.yaml）模型没有落库时间，前端据此隐藏「设为默认」
+			"created_at": model.CreatedAt,
 			"model": map[string]interface{}{
 				"model": model.ModelName,
 				// 对外返回时也对用户模型的 token 进行掩码处理
@@ -226,7 +231,8 @@ func HandleGetModelDetail(c *gin.Context, mm *ModelManager) {
 			"extra_headers": maskValues(model.ExtraHeaders),
 			"extra_body":    maskValues(model.ExtraBody),
 		},
-		"default": model.Default,
+		"default":    model.Default,
+		"is_default": model.IsDefault,
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -322,9 +328,9 @@ func HandleCreateModel(c *gin.Context, mm *ModelManager) {
 	}
 	// 校验模型 token base_url
 	ai := &models.OpenAI{
-		Key:                req.Model.Token,
-		Model:              req.Model.Model,
-		BaseUrl:            req.Model.BaseURL,
+		Key:     req.Model.Token,
+		Model:   req.Model.Model,
+		BaseUrl: req.Model.BaseURL,
 
 		ExtraHeaders: req.Model.ExtraHeaders,
 		ExtraBody:    req.Model.ExtraBody,
@@ -345,13 +351,13 @@ func HandleCreateModel(c *gin.Context, mm *ModelManager) {
 
 	// 4. 创建模型
 	model := &database.Model{
-		ModelID:            req.ModelID,
-		Username:           username,
-		ModelName:          req.Model.Model,
-		Token:              req.Model.Token,
-		BaseURL:            req.Model.BaseURL,
-		Note:               req.Model.Note,
-		Limit:              req.Model.Limit,
+		ModelID:   req.ModelID,
+		Username:  username,
+		ModelName: req.Model.Model,
+		Token:     req.Model.Token,
+		BaseURL:   req.Model.BaseURL,
+		Note:      req.Model.Note,
+		Limit:     req.Model.Limit,
 
 		ExtraHeaders: req.Model.ExtraHeaders,
 		ExtraBody:    req.Model.ExtraBody,
@@ -616,6 +622,48 @@ func HandleDeleteModel(c *gin.Context, mm *ModelManager) {
 	c.JSON(http.StatusOK, gin.H{
 		"status":  0,
 		"message": "删除成功",
+		"data":    nil,
+	})
+}
+
+// HandleSetDefaultModel 设置显式默认模型接口。
+// 同一用户可见范围内只允许一条默认：清旧标新在 ModelStore 的同一事务内完成。
+func HandleSetDefaultModel(c *gin.Context, mm *ModelManager) {
+	traceID := getTraceID(c)
+	username := c.GetString("username")
+	modelID := c.Param("modelId")
+
+	if modelID == "" {
+		log.Errorf("模型ID为空: trace_id=%s, username=%s", traceID, username)
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": "模型ID不能为空",
+			"data":    nil,
+		})
+		return
+	}
+
+	log.Infof("用户请求设置默认模型: trace_id=%s, modelID=%s, username=%s", traceID, modelID, username)
+
+	if err := mm.modelStore.SetDefaultModel(username, modelID); err != nil {
+		log.Errorf("设置默认模型失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, err)
+		message := "设置默认模型失败: " + err.Error()
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			message = "模型不存在或无权限"
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": message,
+			"data":    nil,
+		})
+		return
+	}
+
+	RecordOp(c, "model_set_default", modelID, "success", "")
+
+	c.JSON(http.StatusOK, gin.H{
+		"status":  0,
+		"message": "已设为默认模型",
 		"data":    nil,
 	})
 }

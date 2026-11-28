@@ -9,6 +9,7 @@ import {
   Trash2, 
   Settings,
   Check, 
+  Star,
   LoaderCircle 
 } from 'lucide-react';
 import { Button, buttonVariants } from '../ui/button';
@@ -278,6 +279,26 @@ const ModelManagementSettings: React.FC = () => {
     );
   };
 
+  // 设为默认：后端会在同一事务内清掉旧的默认标记，因此这里只需重新拉取列表
+  const handleSetDefault = async (model: ModelItem) => {
+    if (model.is_default) return;
+    setLoading(true);
+    try {
+      const response = await modelApi.setDefault(model.model_id);
+      if (response.status === 0) {
+        await loadModels();
+        toast.success(t('modelManagement.setDefaultSuccess'));
+      } else {
+        toast.error(response.message || t('modelManagement.operationFailed'));
+      }
+    } catch (error) {
+      console.error('设置默认模型失败:', error);
+      toast.error(t('modelManagement.networkError'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Configure the model-management onboarding tour steps
   const getModelManagementTourSteps = (): Step[] => {
     const steps: Step[] = [];
@@ -458,6 +479,11 @@ const ModelManagementSettings: React.FC = () => {
                             <h4 className="font-medium text-sm">
                               {model.model?.model || t('modelManagement.unknownModel')}
                             </h4>
+                            {model.is_default && (
+                              <span className="ml-2 text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200">
+                                {t('modelManagement.defaultBadge')}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-gray-500 mt-1">
                             {model.model?.base_url || t('modelManagement.noBaseUrl')}
@@ -478,16 +504,32 @@ const ModelManagementSettings: React.FC = () => {
                             {t('modelManagement.defaultModel')}
                           </div>
                         ) : (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleEdit(model);
-                            }}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
+                          <div className="flex items-center space-x-1">
+                            {!model.is_default && !!model.created_at && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={loading}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSetDefault(model);
+                                }}
+                              >
+                                <Star className="w-4 h-4 mr-1" />
+                                {t('modelManagement.setAsDefault')}
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleEdit(model);
+                              }}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                          </div>
                         )}
                       </div>
                     </div>

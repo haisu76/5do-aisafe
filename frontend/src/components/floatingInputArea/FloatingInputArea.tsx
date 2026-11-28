@@ -276,7 +276,15 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
 
   // Choose the default model based on the task type and the 'default' field
   const getDefaultModelForTaskType = (models: ModelItem[], taskType: string | undefined): ModelItem | null => {
-    if (!taskType || models.length === 0) {
+    if (models.length === 0) {
+      return null;
+    }
+    // 用户在模型管理里显式设置的默认模型优先于任务类型匹配
+    const explicitDefault = models.find((model) => model.is_default === true);
+    if (explicitDefault) {
+      return explicitDefault;
+    }
+    if (!taskType) {
       return null;
     }
     const defaultIdentifier = getTaskTypeDefaultIdentifier(taskType);

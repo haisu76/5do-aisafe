@@ -45,6 +45,14 @@ export const modelApi = {
     return response.json();
   },
 
+  // Set a model as the explicit default (only one per user)
+  async setDefault(modelId: string): Promise<ApiResponse<null>> {
+    const response = await fetch(`${API_BASE_URL}/models/${modelId}/default`, {
+      method: 'PUT',
+    });
+    return response.json();
+  },
+
   // Delete models
   async deleteModels(data: DeleteModelRequest): Promise<ApiResponse<null>> {
     const response = await fetch(`${API_BASE_URL}/models`, {

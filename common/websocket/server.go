@@ -296,6 +296,10 @@ func RunWebServer(options *version.Options) {
 				models.PUT("/:modelId", func(c *gin.Context) {
 					HandleUpdateModel(c, modelManager)
 				})
+				// 设置默认模型接口（同一用户仅一条默认）
+				models.PUT("/:modelId/default", func(c *gin.Context) {
+					HandleSetDefaultModel(c, modelManager)
+				})
 				// 删除模型接口（支持单个和批量）
 				models.DELETE("", func(c *gin.Context) {
 					HandleDeleteModel(c, modelManager)

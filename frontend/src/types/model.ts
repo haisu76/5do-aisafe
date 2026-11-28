@@ -14,6 +14,10 @@ export interface ModelItem {
   model_id: string;
   model: Model;
   default?: string[] | string;
+  /** 是否为用户显式设置的默认模型 */
+  is_default?: boolean;
+  /** 落库时间戳（毫秒）；内置 db/model.yaml 模型为 0，不可设为默认 */
+  created_at?: number;
 }
 
 export interface CreateModelRequest {

@@ -37,16 +37,17 @@ type ModelParams struct {
 
 // Model 模型表
 type Model struct {
-	ModelID            string   `gorm:"primaryKey;column:model_id" json:"model_id" yaml:"model_id"`                              // 模型ID
-	Username           string   `gorm:"column:username;not null" json:"username" yaml:"-"`                                        // 创建者用户名
-	ModelName          string   `gorm:"column:model_name;not null" json:"model_name" yaml:"model_name"`                           // 模型名称
-	Token              string   `gorm:"column:token;not null" json:"token" yaml:"token"`                                          // API Token
-	BaseURL            string   `gorm:"column:base_url;not null" json:"base_url" yaml:"base_url"`                                 // 基础URL
-	Note               string   `gorm:"column:note" json:"note" yaml:"note,omitempty"`                                            // 备注信息
-	Limit              int      `gorm:"column:limit" json:"limit" yaml:"limit,omitempty"`
-	Default            []string `gorm:"-" json:"default,omitempty" yaml:"default,omitempty"`                                      // 默认字段
-	CreatedAt          int64    `gorm:"column:created_at;not null" json:"created_at" yaml:"-"`                                    // 时间戳毫秒级
-	UpdatedAt          int64    `gorm:"column:updated_at;not null" json:"updated_at" yaml:"-"`                                    // 时间戳毫秒级
+	ModelID   string   `gorm:"primaryKey;column:model_id" json:"model_id" yaml:"model_id"`     // 模型ID
+	Username  string   `gorm:"column:username;not null" json:"username" yaml:"-"`              // 创建者用户名
+	ModelName string   `gorm:"column:model_name;not null" json:"model_name" yaml:"model_name"` // 模型名称
+	Token     string   `gorm:"column:token;not null" json:"token" yaml:"token"`                // API Token
+	BaseURL   string   `gorm:"column:base_url;not null" json:"base_url" yaml:"base_url"`       // 基础URL
+	Note      string   `gorm:"column:note" json:"note" yaml:"note,omitempty"`                  // 备注信息
+	Limit     int      `gorm:"column:limit" json:"limit" yaml:"limit,omitempty"`
+	Default   []string `gorm:"-" json:"default,omitempty" yaml:"default,omitempty"`                                          // 默认字段
+	IsDefault bool     `gorm:"column:is_default;not null;default:false;index" json:"is_default" yaml:"is_default,omitempty"` // 显式默认模型（同一用户可见范围内仅一条）
+	CreatedAt int64    `gorm:"column:created_at;not null" json:"created_at" yaml:"-"`                                        // 时间戳毫秒级
+	UpdatedAt int64    `gorm:"column:updated_at;not null" json:"updated_at" yaml:"-"`                                        // 时间戳毫秒级
 
 	// ExtraHeaders 随每个模型请求发送；ExtraBody 合并进请求体，键支持点号路径
 	ExtraHeaders map[string]string `gorm:"column:extra_headers;serializer:json" json:"extra_headers,omitempty" yaml:"extra_headers,omitempty"`
@@ -117,10 +118,11 @@ func (s *ModelStore) GetAllModels() ([]*Model, error) {
 	return models, nil
 }
 
-// GetUserModels 获取用户的所有模型
+// GetUserModels 获取用户可见模型：显式默认（is_default）优先，其次是最近新增；
+// 没有任何显式默认时等价于历史行为（created_at DESC）。
 func (s *ModelStore) GetUserModels(username string) ([]*Model, error) {
 	var models []*Model
-	err := s.db.Preload("User").Where("username = ? or username = '' or username = 'public_user'", username).Order("created_at DESC").Find(&models).Error
+	err := s.db.Preload("User").Where("username = ? or username = '' or username = 'public_user'", username).Order("is_default DESC").Order("created_at DESC").Find(&models).Error
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +134,27 @@ func (s *ModelStore) GetUserModels(username string) ([]*Model, error) {
 	}
 
 	return models, nil
+}
+
+// SetDefaultModel 原子地把 modelID 设为该用户可见范围内的唯一默认模型：
+// 同一事务内先清空旧标记，再设置新标记，避免出现两条默认。
+// 仅允许操作自己创建或公共（” / public_user）的模型。
+func (s *ModelStore) SetDefaultModel(username, modelID string) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var m Model
+		if err := tx.First(&m, "model_id = ?", modelID).Error; err != nil {
+			return err
+		}
+		if m.Username != username && m.Username != "" && m.Username != "public_user" {
+			return gorm.ErrRecordNotFound
+		}
+		if err := tx.Model(&Model{}).
+			Where("username = ? or username = '' or username = 'public_user'", username).
+			Update("is_default", false).Error; err != nil {
+			return err
+		}
+		return tx.Model(&Model{}).Where("model_id = ?", modelID).Update("is_default", true).Error
+	})
 }
 
 // UpdateModel 更新模型信息
