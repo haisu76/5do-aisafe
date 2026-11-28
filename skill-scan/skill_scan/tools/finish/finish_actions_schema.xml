@@ -1,0 +1,11 @@
+<tools>
+  <tool name="finish">
+    <description>结束当前任务阶段。调用此工具表示你已经完成了分配的工作任务。
+如果系统提示指定了最终输出格式，content 必须直接包含符合该格式的完整结果；否则提供任务完成情况摘要。</description>
+    <parameters>
+      <parameter name="content" type="string" required="true">
+        <description>系统提示要求的完整最终结果；未指定输出格式时填写任务完成情况摘要。</description>
+      </parameter>
+    </parameters>
+  </tool>
+</tools>
