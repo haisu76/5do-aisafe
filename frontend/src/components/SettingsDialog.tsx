@@ -8,11 +8,9 @@ import {
   ScrollText,
   X,
   Bot,
-  RefreshCw,
-  KeyRound
+  RefreshCw
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
-import { Button } from './ui/button';
 import { toast } from 'sonner';
 import ModelManagementSettings from './management/ModelManagementDialog';
 import KnowledgeBaseSettings, { KnowledgeBaseSettingsRef } from './management/KnowledgeBaseDialog';
@@ -25,7 +23,7 @@ const showUpdateDataButton = true;
 interface SettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: 'plugins' | 'models' | 'agents' | 'language' | 'changelog' | 'password';
+  initialTab?: 'plugins' | 'models' | 'agents' | 'language' | 'changelog';
 }
 
 const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDialogProps) => {
@@ -127,7 +125,6 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
     { id: 'models', icon: Database, label: t('task.modelConfig') },
     { id: 'agents', icon: Bot, label: t('task.agentConfig') },
     { id: 'plugins', icon: Blocks, label: t('task.pluginManagement') },
-    { id: 'password', icon: KeyRound, label: '修改口令' },
     { id: 'language', icon: Globe, label: t('language.switch') || 'Language' },
     { id: 'changelog', icon: ScrollText, label: t('common.changelog') || 'Changelog' },
   ];
@@ -185,7 +182,6 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
                 <div className="flex-1 overflow-hidden relative flex flex-col">
                     {activeTab === 'plugins' && <KnowledgeBaseSettings ref={knowledgeBaseRef} />}
                     {activeTab === 'models' && <ModelManagementSettings />}
-                    {activeTab === 'password' && <PasswordSettings />}
                     {activeTab === 'agents' && <AgentManagementDialog />}
                     {activeTab === 'language' && (
                         <div className="p-6 flex flex-col items-center justify-center h-full">
@@ -204,78 +200,6 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
             </div>
         </DialogContent>
     </Dialog>
-  );
-};
-
-const PasswordSettings = () => {
-  const [oldPwd, setOldPwd] = React.useState('');
-  const [newPwd, setNewPwd] = React.useState('');
-  const [confirmPwd, setConfirmPwd] = React.useState('');
-  const [saving, setSaving] = React.useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPwd.length < 8) {
-      toast.error('新口令至少 8 位');
-      return;
-    }
-    if (newPwd !== confirmPwd) {
-      toast.error('两次输入的新口令不一致');
-      return;
-    }
-    setSaving(true);
-    try {
-      const resp = await fetch('/api/v1/auth/password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ old_password: oldPwd, new_password: newPwd }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (resp.ok && data.status === 0) {
-        toast.success('口令已更新', { description: '其他设备上的会话已失效，需重新登录' });
-        setOldPwd('');
-        setNewPwd('');
-        setConfirmPwd('');
-      } else {
-        toast.error(data.message || '修改失败');
-      }
-    } catch {
-      toast.error('修改失败');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const inputCls =
-    'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
-
-  return (
-    <div className="p-6 overflow-y-auto">
-      <h3 className="text-base font-medium text-gray-800 mb-1">修改登录口令</h3>
-      <p className="text-xs text-gray-500 mb-6">
-        口令至少 8 位。修改成功后当前会话保持登录，其他已登录的会话需重新登录。
-      </p>
-      <form onSubmit={submit} className="space-y-4 max-w-sm">
-        <div>
-          <label className="block text-sm text-gray-700 mb-1.5">当前口令</label>
-          <input type="password" value={oldPwd} onChange={(e) => setOldPwd(e.target.value)}
-                 className={inputCls} autoComplete="current-password" required />
-        </div>
-        <div>
-          <label className="block text-sm text-gray-700 mb-1.5">新口令</label>
-          <input type="password" value={newPwd} onChange={(e) => setNewPwd(e.target.value)}
-                 className={inputCls} autoComplete="new-password" required />
-        </div>
-        <div>
-          <label className="block text-sm text-gray-700 mb-1.5">确认新口令</label>
-          <input type="password" value={confirmPwd} onChange={(e) => setConfirmPwd(e.target.value)}
-                 className={inputCls} autoComplete="new-password" required />
-        </div>
-        <Button type="submit" disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700">
-          {saving ? '提交中...' : '确认修改'}
-        </Button>
-      </form>
-    </div>
   );
 };
 

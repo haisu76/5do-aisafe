@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
+import { ErrorNotice } from '../../components/console/FriendlyError';
+import { friendlyFromCaught, validationError, type FriendlyError } from '../../lib/errorCodes';
 import { uploadFile } from '../../utils/uploadUtils';
 import {
   ModelOption,
@@ -48,7 +50,7 @@ const NewTaskPage: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FriendlyError | null>(null);
   const [tip, setTip] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -80,21 +82,26 @@ const NewTaskPage: React.FC = () => {
 
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }));
 
-  const stepError = (n: number): string => {
+  const stepError = (n: number): FriendlyError | null => {
+    const v = (summary: string, hints: string[]) => validationError(summary, hints);
     if (n === 2) {
-      if (needSubject && !form.subject.trim()) return '请填写目标地址，例如 http://10.10.40.120:8000';
-      if (needAttachment && !form.attachments.length) return '请上传技能包 zip（技能市场源码包）';
-      if (needAgent && !form.agentId) return '请选择要评估的智能体配置';
-      if (isModel && !form.subject.trim()) return '请填写被测模型的调用地址或在下方选择模型配置';
+      if (needSubject && !form.subject.trim())
+        return v('请填写目标地址，例如 http://10.10.40.120:8000', ['在第 2 步填写可访问的目标地址', '内网地址需保证执行端可达']);
+      if (needAttachment && !form.attachments.length)
+        return v('请上传技能包 zip（技能市场源码包）', ['在第 2 步上传 .zip 附件', '附件大小上限遵循服务端配置（默认 250MB）']);
+      if (needAgent && !form.agentId)
+        return v('请选择要评估的智能体配置', ['先在「知识库 → 智能体」中新增配置', '回到第 2 步选择智能体']);
+      if (isModel && !form.subject.trim())
+        return v('请填写被测模型的调用地址', ['在第 2 步填写被测模型地址或说明', '或在下方选择已配置的模型']);
     }
-    if (n === 3 && !form.modelId) return '请选择用于研判的模型';
+    if (n === 3 && !form.modelId) return v('请选择用于研判的模型', ['在第 3 步选择研判模型', '若列表为空，需先在「模型管理」添加模型']);
     if (n === 5) {
-      if (!form.modelId) return '缺少研判模型，请返回第 3 步选择';
-      if (needSubject && !form.subject.trim()) return '缺少目标地址，请返回第 2 步填写';
-      if (needAttachment && !form.attachments.length) return '缺少技能包附件，请返回第 2 步上传';
-      if (needAgent && !form.agentId) return '缺少智能体配置，请返回第 2 步选择';
+      if (!form.modelId) return v('缺少研判模型，请返回第 3 步选择', ['回到第 3 步选择研判模型']);
+      if (needSubject && !form.subject.trim()) return v('缺少目标地址，请返回第 2 步填写', ['回到第 2 步填写目标地址']);
+      if (needAttachment && !form.attachments.length) return v('缺少技能包附件，请返回第 2 步上传', ['回到第 2 步上传技能包 zip']);
+      if (needAgent && !form.agentId) return v('缺少智能体配置，请返回第 2 步选择', ['回到第 2 步选择智能体配置']);
     }
-    return '';
+    return null;
   };
 
   const go = (n: number) => {
@@ -108,14 +115,14 @@ const NewTaskPage: React.FC = () => {
         }
       }
     }
-    setError('');
+    setError(null);
     setStep(n);
   };
 
   const handleUpload = async (file: File) => {
     setUploading(true);
     setProgress(0);
-    setError('');
+    setError(null);
     try {
       const res: any = await uploadFile(file, p => setProgress(Math.round(p)));
       const url = res?.data?.fileUrl || res?.data?.url || res?.fileUrl;
@@ -126,7 +133,7 @@ const NewTaskPage: React.FC = () => {
       });
       setTip(`已上传 ${file.name}`);
     } catch (e: any) {
-      setError(`附件上传失败：${e?.message || e}`);
+      setError(friendlyFromCaught(e, '附件上传失败'));
     } finally {
       setUploading(false);
     }
@@ -139,7 +146,7 @@ const NewTaskPage: React.FC = () => {
       return;
     }
     setSubmitting(true);
-    setError('');
+    setError(null);
     try {
       const params: Record<string, any> = { model_id: form.modelId };
       if (isModel) params.eval_model_id = form.evalModelId || form.modelId;
@@ -158,7 +165,7 @@ const NewTaskPage: React.FC = () => {
       await submitTask(payload);
       navigate(`/tasks/${payload.sessionId}`);
     } catch (e: any) {
-      setError(`任务提交失败：${e?.message || e}`);
+      setError(friendlyFromCaught(e, '任务提交失败'));
       setSubmitting(false);
     }
   };
@@ -210,17 +217,7 @@ const NewTaskPage: React.FC = () => {
           })}
         </div>
 
-        {error && (
-          <div className="notice" style={{ marginBottom: 14 }}>
-            <div className="notice-title">
-              <span className="notice-code">STEP_CHECKS</span>
-              配置不完整
-            </div>
-            <ul className="notice-list">
-              <li>{error}</li>
-            </ul>
-          </div>
-        )}
+        {error && <ErrorNotice error={error} style={{ marginBottom: 14 }} />}
 
         <div className="wizard-body">
           <div className="card">
@@ -247,7 +244,7 @@ const NewTaskPage: React.FC = () => {
                         className={`pick ${form.taskType === t ? 'is-on' : ''}`}
                         onClick={() => {
                           set({ taskType: t });
-                          setError('');
+                          setError(null);
                         }}
                       >
                         <span className="pick-check" />

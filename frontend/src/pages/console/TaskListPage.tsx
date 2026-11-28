@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
+import { ErrorNotice } from '../../components/console/FriendlyError';
 import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/console/ConsoleBits';
+import { friendlyFromCaught, type FriendlyError } from '../../lib/errorCodes';
 import {
   TaskRow,
   TASK_TYPE_ORDER,
@@ -25,7 +27,7 @@ const TaskListPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState('');
   const [removing, setRemoving] = useState('');
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<FriendlyError | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -39,7 +41,7 @@ const TaskListPage: React.FC = () => {
       })
       .catch(e => {
         if (!alive) return;
-        setErr(String(e?.message || e));
+        setErr(friendlyFromCaught(e, '任务列表加载失败'));
         setLoading(false);
       });
     return () => {
@@ -76,12 +78,12 @@ const TaskListPage: React.FC = () => {
 
   const handleRerun = async (task: TaskRow) => {
     setBusy(task.sessionId);
-    setErr('');
+    setErr(null);
     try {
       const newId = await rerunTask(task.sessionId);
       navigate(`/tasks/${newId}`);
     } catch (e: any) {
-      setErr(`再次评估失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '再次评估失败'));
     } finally {
       setBusy('');
     }
@@ -91,12 +93,12 @@ const TaskListPage: React.FC = () => {
     const label = task.title || typeMeta(task.taskType).label;
     if (!window.confirm(`删除任务「${label}」？\n任务会从列表隐藏，结果、事件流与附件按留存期保留，期间仍可通过任务号回看。`)) return;
     setRemoving(task.sessionId);
-    setErr('');
+    setErr(null);
     try {
       await deleteTask(task.sessionId);
       setTasks(prev => prev.filter(x => x.sessionId !== task.sessionId));
     } catch (e: any) {
-      setErr(`删除失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '删除任务失败'));
     } finally {
       setRemoving('');
     }
@@ -128,14 +130,7 @@ const TaskListPage: React.FC = () => {
           </span>
         </div>
 
-        {err && (
-          <div className="notice" style={{ marginBottom: 14 }}>
-            <div className="notice-title">操作失败</div>
-            <ul className="notice-list">
-              <li>{err}</li>
-            </ul>
-          </div>
-        )}
+        {err && <ErrorNotice error={err} style={{ marginBottom: 14 }} />}
 
         <section className="card">
           <div className="filters">

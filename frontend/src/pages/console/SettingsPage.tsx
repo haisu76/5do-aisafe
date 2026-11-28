@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConsoleShell } from '../../components/console/TopBar';
 import { EmptyState } from '../../components/console/ConsoleBits';
+import { ErrorNotice } from '../../components/console/FriendlyError';
+import { friendlyFromCaught, validationError, type FriendlyError } from '../../lib/errorCodes';
 import { fmtDateTime } from '../../lib/taskInsights';
+import ModelManagementSettings from '../../components/management/ModelManagementDialog';
+import AgentManagementDialog from '../../components/management/AgentManagementDialog';
+import KnowledgeBaseSettings from '../../components/management/KnowledgeBaseDialog';
+import LanguageSwitcher from '../../components/LanguageSwitcher';
+import Changelog from '../../components/Changelog';
 import {
   MeInfo,
   OpLogRow,
@@ -40,12 +47,24 @@ const RESULT_LABEL: Record<string, string> = { success: '成功', failed: '失�
 
 const LOG_PAGE_SIZE = 20;
 
+const SETTING_TABS = [
+  { k: 'account', t: '账号与权限' },
+  { k: 'models', t: '模型配置' },
+  { k: 'agents', t: '智能体配置' },
+  { k: 'kb', t: '插件与知识库' },
+  { k: 'language', t: '语言' },
+  { k: 'changelog', t: '更新日志' },
+] as const;
+
+type SettingTab = (typeof SETTING_TABS)[number]['k'];
+
 const SettingsPage: React.FC = () => {
+  const [tab, setTab] = useState<SettingTab>('account');
   const [me, setMe] = useState<MeInfo | null>(null);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<FriendlyError | null>(null);
   const [msg, setMsg] = useState('');
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: '', email: '', password: '', role: 'user' });
@@ -56,7 +75,7 @@ const SettingsPage: React.FC = () => {
   const [logActions, setLogActions] = useState<string[]>([]);
   const [logPage, setLogPage] = useState(1);
   const [logLoading, setLogLoading] = useState(false);
-  const [logErr, setLogErr] = useState('');
+  const [logErr, setLogErr] = useState<FriendlyError | null>(null);
   const [logFilters, setLogFilters] = useState({
     actor: '',
     action: '',
@@ -73,9 +92,9 @@ const SettingsPage: React.FC = () => {
     return listUsers()
       .then(data => {
         setUsers(data?.items || []);
-        setErr('');
+        setErr(null);
       })
-      .catch((e: any) => setErr(`读取用户列表失败：${e?.message || e}`))
+      .catch((e: any) => setErr(friendlyFromCaught(e, '读取用户列表失败')))
       .finally(() => setLoading(false));
   }, []);
 
@@ -87,7 +106,7 @@ const SettingsPage: React.FC = () => {
         else setLoading(false);
       })
       .catch((e: any) => {
-        setErr(`读取登录身份失败：${e?.message || e}`);
+        setErr(friendlyFromCaught(e, '读取登录身份失败'));
         setLoading(false);
       });
   }, [reload]);
@@ -95,7 +114,7 @@ const SettingsPage: React.FC = () => {
   const loadLogs = useCallback(
     (pageNum: number) => {
       setLogLoading(true);
-      setLogErr('');
+      setLogErr(null);
       return listOpLogs({
         actor: logFilters.actor || undefined,
         action: logFilters.action || undefined,
@@ -113,7 +132,7 @@ const SettingsPage: React.FC = () => {
           setLogActions(data?.actions || []);
           setLogPage(pageNum);
         })
-        .catch((e: any) => setLogErr(`读取操作日志失败：${e?.message || e}`))
+        .catch((e: any) => setLogErr(friendlyFromCaught(e, '读取操作日志失败')))
         .finally(() => setLogLoading(false));
     },
     [logFilters],
@@ -134,7 +153,7 @@ const SettingsPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErr('');
+    setErr(null);
     setMsg('');
     if (busy === 'create') return;
     setBusy('create');
@@ -145,14 +164,14 @@ const SettingsPage: React.FC = () => {
       setCreating(false);
       await reload();
     } catch (e2: any) {
-      setErr(`创建失败：${e2?.message || e2}`);
+      setErr(friendlyFromCaught(e2, '创建账号失败'));
     } finally {
       setBusy('');
     }
   };
 
   const handleToggle = async (u: UserRow) => {
-    setErr('');
+    setErr(null);
     setMsg('');
     setBusy(u.username);
     try {
@@ -160,7 +179,7 @@ const SettingsPage: React.FC = () => {
       setMsg(`${u.username} 已${u.isActive ? '停用' : '启用'}`);
       await reload();
     } catch (e: any) {
-      setErr(`操作失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '账号状态调整失败'));
     } finally {
       setBusy('');
     }
@@ -168,7 +187,7 @@ const SettingsPage: React.FC = () => {
 
   const handleRole = async (u: UserRow, role: string) => {
     if (role === u.role) return;
-    setErr('');
+    setErr(null);
     setMsg('');
     setBusy(u.username);
     try {
@@ -176,7 +195,7 @@ const SettingsPage: React.FC = () => {
       setMsg(`${u.username} 角色已调整为${ROLE_LABEL[role] || role}`);
       await reload();
     } catch (e: any) {
-      setErr(`调整角色失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '调整角色失败'));
     } finally {
       setBusy('');
     }
@@ -186,17 +205,17 @@ const SettingsPage: React.FC = () => {
     const next = window.prompt(`为 ${u.username} 设置新口令（至少 8 位）`);
     if (next == null) return;
     if (next.length < 8) {
-      setErr('口令至少 8 位');
+      setErr(validationError('口令至少 8 位', ['重新设置一个不少于 8 位的新口令']));
       return;
     }
-    setErr('');
+    setErr(null);
     setMsg('');
     setBusy(u.username);
     try {
       await updateUser(u.username, { password: next });
       setMsg(`${u.username} 的口令已重置，该账号其他会话将失效`);
     } catch (e: any) {
-      setErr(`重置口令失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '重置口令失败'));
     } finally {
       setBusy('');
     }
@@ -204,14 +223,14 @@ const SettingsPage: React.FC = () => {
 
   const handleChangeMyPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErr('');
+    setErr(null);
     setMsg('');
     if (pwd.next.length < 8) {
-      setErr('新口令至少 8 位');
+      setErr(validationError('新口令至少 8 位', ['口令建议使用字母、数字与符号组合']));
       return;
     }
     if (pwd.next !== pwd.confirm) {
-      setErr('两次输入的新口令不一致');
+      setErr(validationError('两次输入的新口令不一致', ['重新输入并确认新口令']));
       return;
     }
     setBusy('self');
@@ -220,7 +239,7 @@ const SettingsPage: React.FC = () => {
       setMsg('口令已更新，当前会话保持登录');
       setPwd({ old: '', next: '', confirm: '' });
     } catch (e2: any) {
-      setErr(`修改口令失败：${e2?.message || e2}`);
+      setErr(friendlyFromCaught(e2, '修改口令失败'));
     } finally {
       setBusy('');
     }
@@ -239,7 +258,7 @@ const SettingsPage: React.FC = () => {
               <b> 平台操作日志</b>，可按时间与操作人检索。
             </p>
           </div>
-          {isAdmin && (
+          {isAdmin && tab === 'account' && (
             <div className="head-actions">
               <button className="btn btn-primary" onClick={() => setCreating(v => !v)}>
                 {creating ? '收起' : '新增账号'}
@@ -248,10 +267,60 @@ const SettingsPage: React.FC = () => {
           )}
         </div>
 
-        {err && <div className="notice"><div className="notice-title">{err}</div></div>}
+        <div className="tabs" style={{ marginBottom: 14 }}>
+          {SETTING_TABS.map(t => (
+            <button key={t.k} className={`tab ${tab === t.k ? 'is-on' : ''}`} onClick={() => setTab(t.k)}>
+              {t.t}
+            </button>
+          ))}
+        </div>
+
+        {err && <ErrorNotice error={err} style={{ marginBottom: 14 }} />}
         {msg && <div className="banner"><span className="ok-text">{msg}</span></div>}
 
-        {!isAdmin && !loading ? (
+        {tab === 'models' && (
+          <section className="card">
+            <div className="card-body" style={{ padding: 0, height: 620, overflow: 'hidden' }}>
+              <ModelManagementSettings />
+            </div>
+          </section>
+        )}
+        {tab === 'agents' && (
+          <section className="card">
+            <div className="card-body" style={{ padding: 0, height: 620, overflow: 'hidden' }}>
+              <AgentManagementDialog />
+            </div>
+          </section>
+        )}
+        {tab === 'kb' && (
+          <section className="card">
+            <div className="card-body" style={{ padding: 0, height: 620, overflow: 'hidden' }}>
+              <KnowledgeBaseSettings />
+            </div>
+          </section>
+        )}
+        {tab === 'language' && (
+          <section className="card">
+            <div className="card-head">
+              <span className="card-title">界面语言</span>
+              <span className="card-sub">切换后立即生效</span>
+            </div>
+            <div className="card-body" style={{ display: 'flex', justifyContent: 'center', padding: '48px 0' }}>
+              <div style={{ transform: 'scale(1.5)' }}>
+                <LanguageSwitcher />
+              </div>
+            </div>
+          </section>
+        )}
+        {tab === 'changelog' && (
+          <section className="card">
+            <div className="card-body" style={{ padding: 0, height: 620, overflow: 'hidden' }}>
+              <Changelog />
+            </div>
+          </section>
+        )}
+
+        {tab === 'account' && (!isAdmin && !loading ? (
           <div className="card">
             <EmptyState text="当前账号不是管理员，无法管理用户。如需权限请联系管理员。" />
           </div>
@@ -577,8 +646,8 @@ const SettingsPage: React.FC = () => {
               </div>
               <div className="card-body flush">
                 {logErr ? (
-                  <div className="notice">
-                    <div className="notice-title">{logErr}</div>
+                  <div style={{ padding: 12 }}>
+                    <ErrorNotice error={logErr} />
                   </div>
                 ) : logLoading && logRows.length === 0 ? (
                   <div className="empty loading">正在加载操作日志…</div>
@@ -668,7 +737,7 @@ const SettingsPage: React.FC = () => {
               </div>
             </div>
           </>
-        )}
+        ))}
       </main>
     </ConsoleShell>
   );

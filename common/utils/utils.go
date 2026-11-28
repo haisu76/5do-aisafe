@@ -26,8 +26,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"errors"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -541,11 +541,30 @@ func RunCmdWithContext(ctx context.Context, dir, name string, arg []string, call
 	buf := make([]byte, 0, 64*1024)
 	scanner.Buffer(buf, maxCapacity)
 
+	// 保留输出尾部若干行：命令失败时随错误一起回传，控制台据此展示 stderr 摘要，
+	// 而不是只看到 "exit status 1"。
+	const (
+		cmdTailLines   = 40
+		cmdTailLineMax = 2000
+		cmdTailTotal   = 8000
+	)
+	tail := make([]string, 0, cmdTailLines)
+	appendTail := func(line string) {
+		if len(line) > cmdTailLineMax {
+			line = line[:cmdTailLineMax] + "…"
+		}
+		if len(tail) == cmdTailLines {
+			tail = tail[1:]
+		}
+		tail = append(tail, line)
+	}
+
 	done := make(chan error) // 改为传递错误信息
 	go func() {
 		defer close(done)
 		for scanner.Scan() {
 			line := scanner.Text()
+			appendTail(line)
 			callback(line)
 		}
 		// 检查扫描器是否遇到错误
@@ -581,7 +600,25 @@ func RunCmdWithContext(ctx context.Context, dir, name string, arg []string, call
 		return readErr
 	}
 	if cmdErr != nil {
-		return cmdErr
+		exitCode := -1
+		var ee *exec.ExitError
+		if errors.As(cmdErr, &ee) && ee != nil {
+			exitCode = ee.ExitCode()
+		}
+		// 从尾部向前拼接，避免超长输出撑爆事件体
+		lines := make([]string, 0, len(tail))
+		total := 0
+		for i := len(tail) - 1; i >= 0; i-- {
+			total += len(tail[i]) + 1
+			if total > cmdTailTotal && len(lines) > 0 {
+				break
+			}
+			lines = append(lines, tail[i])
+		}
+		for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+			lines[i], lines[j] = lines[j], lines[i]
+		}
+		return &CmdError{ExitCode: exitCode, Output: strings.Join(lines, "\n"), Err: cmdErr}
 	}
 
 	return nil

@@ -320,6 +320,10 @@ type ErrorEvent struct {
 	Type      string `json:"type"`
 	Timestamp int64  `json:"timestamp"`
 	Message   string `json:"message"`
+	// ExitCode / Stderr 供控制台定位失败原因：只给 "exit status 1" 无法排查，
+	// 因此把外部命令的退出码与输出尾部（stderr 已合并到 stdout）一并回传。
+	ExitCode int    `json:"exitCode,omitempty"`
+	Stderr   string `json:"stderr,omitempty"`
 }
 
 type ErrorUpdate struct {

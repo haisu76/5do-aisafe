@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
+import { ErrorNotice } from '../../components/console/FriendlyError';
 import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/console/ConsoleBits';
+import { friendlyFromCaught, type FriendlyError } from '../../lib/errorCodes';
 import {
   TaskRow,
   fetchTaskList,
@@ -54,7 +56,7 @@ const TrendChart: React.FC<{ days: { label: string; done: number; fail: number }
 const DashboardPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FriendlyError | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -67,7 +69,7 @@ const DashboardPage: React.FC = () => {
       })
       .catch(err => {
         if (!alive) return;
-        setError(String(err?.message || err));
+        setError(friendlyFromCaught(err, '任务列表加载失败'));
         setLoading(false);
       });
     return () => {
@@ -153,15 +155,7 @@ const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {error && (
-          <div className="notice" style={{ marginBottom: 14 }}>
-            <div className="notice-title">任务列表加载失败</div>
-            <ul className="notice-list">
-              <li>{error}</li>
-              <li>确认已登录且服务正常，然后刷新页面重试。</li>
-            </ul>
-          </div>
-        )}
+        {error && <ErrorNotice error={error} style={{ marginBottom: 14 }} />}
 
         <div className="metrics">
           <div className="metric">

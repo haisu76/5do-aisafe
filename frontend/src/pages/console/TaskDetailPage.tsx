@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
 import { RiskBars, RiskChips, StatusBadge, TypeTag, EmptyState, RISK_COLORS } from '../../components/console/ConsoleBits';
+import { ErrorNotice } from '../../components/console/FriendlyError';
+import { friendlyFromCaught, friendlyFromEvent, type FriendlyError } from '../../lib/errorCodes';
 import {
   deriveFindings,
   deriveTimeline,
   downloadReportArchive,
-  explainError,
   fmtDateTime,
   fmtDuration,
   fmtTime,
@@ -27,7 +28,7 @@ const TaskDetailPage: React.FC = () => {
   const [detail, setDetail] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('timeline');
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<FriendlyError | null>(null);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
 
@@ -46,7 +47,7 @@ const TaskDetailPage: React.FC = () => {
         if (running) timer = window.setTimeout(() => tick(false), 5000);
       } catch (e: any) {
         if (!alive) return;
-        if (first) setErr(String(e?.message || e));
+        if (first) setErr(friendlyFromCaught(e, '任务详情加载失败'));
         setLoading(false);
       }
     };
@@ -97,12 +98,12 @@ const TaskDetailPage: React.FC = () => {
   const handleRerun = async () => {
     if (!detail) return;
     setBusy(true);
-    setErr('');
+    setErr(null);
     try {
       const newId = await rerunTask(sessionId);
       navigate(`/tasks/${newId}`);
     } catch (e: any) {
-      setErr(`再次评估失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '再次评估失败'));
     } finally {
       setBusy(false);
     }
@@ -111,8 +112,7 @@ const TaskDetailPage: React.FC = () => {
   const meta = typeMeta(detail?.taskType || '');
   const status = detail?.status || '';
   const running = status === 'doing' || status === 'todo';
-  const rawError = String(errorEvent?.message || errorEvent?.error || errorEvent?.msg || '');
-  const explain = errorEvent ? explainError(rawError) : null;
+  const errorDetail = useMemo(() => friendlyFromEvent(errorEvent), [errorEvent]);
 
   return (
     <ConsoleShell runningCount={running ? 1 : 0}>
@@ -123,14 +123,7 @@ const TaskDetailPage: React.FC = () => {
           {loading ? '加载中…' : String(sessionId).slice(0, 24)}
         </div>
 
-        {err && (
-          <div className="notice" style={{ marginBottom: 14 }}>
-            <div className="notice-title">加载失败</div>
-            <ul className="notice-list">
-              <li>{err}</li>
-            </ul>
-          </div>
-        )}
+        {err && <ErrorNotice error={err} style={{ marginBottom: 14 }} />}
 
         <section className="detail-head">
           <div className="dh-top">
@@ -228,20 +221,7 @@ const TaskDetailPage: React.FC = () => {
                   </div>
                 )}
 
-                {explain && (
-                  <div className="notice">
-                    <div className="notice-title">
-                      <span className="notice-code">TASK_ERROR</span>
-                      {explain.title}
-                    </div>
-                    <ul className="notice-list">
-                      {explain.hints.map(h => (
-                        <li key={h}>{h}</li>
-                      ))}
-                    </ul>
-                    {rawError && <div className="notice-raw">{rawError}</div>}
-                  </div>
-                )}
+                {errorDetail && <ErrorNotice error={errorDetail} />}
               </div>
 
               <div className={`tabpanel ${tab === 'findings' ? 'is-on' : ''}`}>
@@ -345,7 +325,7 @@ const TaskDetailPage: React.FC = () => {
                       try {
                         await downloadReportArchive(sessionId, detail?.title || meta.label);
                       } catch (e: any) {
-                        setErr(`下载归档失败：${e?.message || e}`);
+                        setErr(friendlyFromCaught(e, '下载归档失败'));
                       }
                     }}
                     title={detail?.reportArchived ? '下载服务端归档快照（JSON）' : '任务完成后自动归档'}

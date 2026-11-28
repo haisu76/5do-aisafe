@@ -273,22 +273,21 @@ func HandleTaskCreate(c *gin.Context, tm *TaskManager) {
 	var req TaskCreateRequest
 	log.Infof("开始创建任务: trace_id=%s, req=%+v", traceID, req)
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"status":  1,
-			"message": "参数错误",
-			"data":    nil,
-		})
+		failTaskRequest(c, "参数错误: "+err.Error())
 		return
 	}
 
 	// 验证sessionId格式
 	if !isValidSessionID(req.SessionID) {
 		RecordOp(c, "task_create", req.SessionID, "failed", "无效的会话ID格式")
-		c.JSON(http.StatusOK, gin.H{
-			"status":  1,
-			"message": "无效的会话ID格式",
-			"data":    nil,
-		})
+		failTaskRequest(c, "无效的会话ID格式")
+		return
+	}
+
+	// 任务类型是分发与执行的必要参数，缺失时直接拒绝，避免占用 SSE 与队列
+	if strings.TrimSpace(req.Task) == "" {
+		RecordOp(c, "task_create", req.SessionID, "failed", "缺少任务类型")
+		failTaskRequest(c, "参数错误: 缺少任务类型（taskType）")
 		return
 	}
 
@@ -305,11 +304,7 @@ func HandleTaskCreate(c *gin.Context, tm *TaskManager) {
 	if err != nil {
 		log.Errorf("任务创建失败: trace_id=%s, sessionId=%s, username=%s, error=%v", traceID, req.SessionID, username, err)
 		RecordOp(c, "task_create", req.SessionID, "failed", err.Error())
-		c.JSON(http.StatusOK, gin.H{
-			"status":  1,
-			"message": "任务创建失败: " + err.Error(),
-			"data":    nil,
-		})
+		failTaskRequest(c, "任务创建失败: "+err.Error())
 		return
 	}
 

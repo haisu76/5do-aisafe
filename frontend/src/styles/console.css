@@ -58,6 +58,15 @@
 .c5 button { font-family: inherit; }
 .c5 ::selection { background: #CFE0DA; }
 
+/* 全局 html/body 为旧工作台设置了 overflow:hidden，#root 又是 100vh，
+   控制台页面必须自己在 .console-scroll 内滚动，否则内容超屏后无法下拉。 */
+.c5.console-scroll {
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
 /* ---------- 顶栏 ---------- */
 .c5 .topbar {
   position: sticky; top: 0; z-index: 60;
@@ -525,6 +534,18 @@
   font-family: var(--mono); font-size: 11px; line-height: 1.7;
   color: #C9CFC9; white-space: pre-wrap; overflow-x: auto;
 }
+.c5 .notice-summary { min-width: 0; }
+.c5 .notice-exit {
+  font-family: var(--mono); font-size: 10.5px; color: var(--ink-3);
+  border: 1px solid var(--line-2); border-radius: 3px; padding: 0 5px;
+}
+.c5 .notice-details { margin-top: 8px; }
+.c5 .notice-toggle {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  font-size: 11.5px; color: var(--ink-2); text-decoration: underline dotted;
+}
+.c5 .notice-toggle:hover { color: var(--ink); }
+.c5 .notice-raw-label { margin-top: 8px; font-size: 11px; color: var(--ink-3); }
 
 /* ---------- 风险发现 ---------- */
 .c5 .finding {
@@ -667,7 +688,9 @@
   max-width: 1660px; margin: 0 auto; padding: 0 22px 26px;
   display: flex; justify-content: space-between; gap: 16px;
   font-size: 11.5px; color: var(--ink-4); font-family: var(--mono);
+  flex-wrap: wrap;
 }
+.c5 .foot-attrib { color: var(--ink-4); opacity: .85; }
 
 /* ---------- 工具类 ---------- */
 .c5 .mono { font-family: var(--mono); }

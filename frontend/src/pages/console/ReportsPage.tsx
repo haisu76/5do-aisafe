@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ConsoleShell } from '../../components/console/TopBar';
+import { ErrorNotice } from '../../components/console/FriendlyError';
+import { friendlyFromCaught, type FriendlyError } from '../../lib/errorCodes';
 import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/console/ConsoleBits';
 import {
   TaskRow,
@@ -19,7 +21,7 @@ const ReportsPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<FriendlyError | null>(null);
   const [kw, setKw] = useState('');
 
   useEffect(() => {
@@ -32,7 +34,7 @@ const ReportsPage: React.FC = () => {
       })
       .catch(e => {
         if (!alive) return;
-        setErr(String(e?.message || e));
+        setErr(friendlyFromCaught(e, '报告列表加载失败'));
         setLoading(false);
       });
     return () => {
@@ -149,7 +151,7 @@ const ReportsPage: React.FC = () => {
 
   const exportHtml = async (task: TaskRow) => {
     setBusy(task.sessionId);
-    setErr('');
+    setErr(null);
     try {
       const html = await buildHtml(task);
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -159,7 +161,7 @@ const ReportsPage: React.FC = () => {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e: any) {
-      setErr(`导出失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '报告导出失败'));
     } finally {
       setBusy('');
     }
@@ -167,7 +169,7 @@ const ReportsPage: React.FC = () => {
 
   const exportPdf = async (task: TaskRow) => {
     setBusy(task.sessionId);
-    setErr('');
+    setErr(null);
     try {
       const html = await buildHtml(task);
       const w = window.open('', '_blank');
@@ -177,7 +179,7 @@ const ReportsPage: React.FC = () => {
       w.focus();
       setTimeout(() => w.print(), 500);
     } catch (e: any) {
-      setErr(`导出失败：${e?.message || e}`);
+      setErr(friendlyFromCaught(e, '报告导出失败'));
     } finally {
       setBusy('');
     }
@@ -203,14 +205,7 @@ const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {err && (
-          <div className="notice" style={{ marginBottom: 14 }}>
-            <div className="notice-title">导出失败</div>
-            <ul className="notice-list">
-              <li>{err}</li>
-            </ul>
-          </div>
-        )}
+        {err && <ErrorNotice error={err} style={{ marginBottom: 14 }} />}
 
         <div className="metrics" style={{ marginBottom: 14 }}>
           <div className="metric">
@@ -304,11 +299,11 @@ const ReportsPage: React.FC = () => {
                           disabled={busy === task.sessionId}
                           onClick={async () => {
                             setBusy(task.sessionId);
-                            setErr('');
+                            setErr(null);
                             try {
                               await downloadReportArchive(task.sessionId, task.title || typeMeta(task.taskType).label);
                             } catch (e: any) {
-                              setErr(`下载归档失败：${e?.message || e}`);
+                              setErr(friendlyFromCaught(e, '下载归档失败'));
                             } finally {
                               setBusy('');
                             }

@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/AI-Infra-Guard/common/utils"
 	"github.com/Tencent/AI-Infra-Guard/internal/gologger"
 
 	"github.com/google/uuid"
@@ -304,7 +305,8 @@ func (a *Agent) processMessage(data []byte) error {
 							return
 						}
 						taskContext.Status = TaskStatusFailed
-						a.SendError(task.SessionId, err.Error())
+						exitCode, stderr := utils.ErrorDetails(err)
+						a.SendErrorDetail(task.SessionId, err.Error(), exitCode, stderr)
 						a.removeTask(task.SessionId)
 						return
 					}
@@ -606,6 +608,12 @@ func CreateSubTask(status statusString, title string, startedAt int64, stepId st
 
 // SendError 发送错误
 func (a *Agent) SendError(sessionId, msg string) error {
+	return a.SendErrorDetail(sessionId, msg, 0, "")
+}
+
+// SendErrorDetail 发送带退出码与输出摘要的错误事件。
+// 服务端会把 message/exitCode/stderr 归一化为错误码 + 中文结论 + 处理建议。
+func (a *Agent) SendErrorDetail(sessionId, msg string, exitCode int, stderr string) error {
 	timestamp := time.Now().Unix()
 	msgId := uuid.New().String()
 
@@ -615,6 +623,8 @@ func (a *Agent) SendError(sessionId, msg string) error {
 		Type:      "error",
 		Timestamp: timestamp,
 		Message:   msg,
+		ExitCode:  exitCode,
+		Stderr:    stderr,
 	}
 
 	// 构建更新任务计划更新消息

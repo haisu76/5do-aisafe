@@ -117,8 +117,11 @@ export const TopBar: React.FC<{ runningCount?: number }> = ({ runningCount }) =>
 
 export const ConsoleFooter: React.FC = () => (
   <div className="foot">
-    <span>5Do 大模型安全评估平台 · 基于 AI-Infra-Guard v4.6.12 二次开发</span>
-    <span>{new Date().toISOString().slice(0, 10)}</span>
+    <span>AI安全综合评估平台 海狸老先生@5Do</span>
+    <span className="foot-attrib" title="按 NOTICE 中的署名要求保留上游版权归属">
+      基于 Tencent Zhuque Lab AI-Infra-Guard（https://github.com/Tencent/AI-Infra-Guard）二次开发 ·{' '}
+      {new Date().toISOString().slice(0, 10)}
+    </span>
   </div>
 );
 
@@ -127,7 +130,7 @@ export const ConsoleShell: React.FC<{ children: React.ReactNode; runningCount?: 
   children,
   runningCount,
 }) => (
-  <div className="c5">
+  <div className="c5 console-scroll">
     <TopBar runningCount={runningCount} />
     {children}
     <ConsoleFooter />

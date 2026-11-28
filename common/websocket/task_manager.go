@@ -450,6 +450,12 @@ func (tm *TaskManager) HandleAgentEvent(sessionId string, eventType string, even
 		return
 	}
 
+	// error 事件统一补齐错误码、中文结论与处理建议，并保留退出码与 stderr 摘要，
+	// 前端只需渲染结构化字段，不再自行猜测错误含义。
+	if eventType == "error" {
+		event = normalizeErrorEvent(event)
+	}
+
 	// 使用通用事件处理函数
 	tm.handleEvent(sessionId, eventType, event)
 

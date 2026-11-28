@@ -6,7 +6,10 @@
  * startedAt / completedAt / durationMs / riskSummary / target / source，
  * 界面不再逐条拉详情推导耗时、风险与目标。
  * riskSummary 为 null 表示该任务结果中没有可识别的风险等级字段（服务端不臆造计数）。
+ * 失败信息统一走 lib/errorCodes 的 FriendlyError（错误码 + 结论 + 建议 + 原始输出）。
  */
+
+import { apiError, classifyErrorText } from './errorCodes';
 
 export type TaskStatus = 'todo' | 'doing' | 'done' | 'error' | 'terminated' | string;
 
@@ -176,16 +179,16 @@ const detailCache = new Map<string, Promise<any>>();
 export async function fetchTaskList(): Promise<TaskRow[]> {
   const res = await fetch('/api/v1/app/tasks');
   const json = await res.json();
-  if (json.status !== 0) throw new Error(json.message || '获取任务列表失败');
+  if (json.status !== 0) throw apiError(json, res.status, '获取任务列表失败');
   return (json.data?.tasks || []) as TaskRow[];
 }
 
 export function loadTaskDetail(sessionId: string, force = false): Promise<any> {
   if (!force && detailCache.has(sessionId)) return detailCache.get(sessionId)!;
   const p = fetch(`/api/v1/app/tasks/${sessionId}`)
-    .then(r => r.json())
-    .then(json => {
-      if (json.status !== 0) throw new Error(json.message || '获取任务详情失败');
+    .then(r => r.json().then(json => ({ json, status: r.status })))
+    .then(({ json, status }) => {
+      if (json.status !== 0) throw apiError(json, status, '获取任务详情失败');
       return json.data;
     })
     .catch(err => {
@@ -381,41 +384,17 @@ export function deriveTimeline(detail: any): TimelineItem[] {
   return items;
 }
 
-/** 任务失败时的可读归因（后端目前只给 exit status 之类的原始文本，这里做展示层归类） */
-export function explainError(raw: string): { title: string; hints: string[] } {
-  const text = String(raw || '');
-  if (/ModuleNotFoundError|No module named/i.test(text)) {
-    return {
-      title: '评估引擎缺少运行依赖',
-      hints: ['联系管理员补齐 Python 依赖（阶段 0 已为四类扫描器建立独立 venv）', '补齐后可直接重跑本任务'],
-    };
-  }
-  if (/401|Unauthorized|Authentication/i.test(text)) {
-    return { title: '模型鉴权失败', hints: ['到「模型管理」重新校验 API Key', '确认 base_url 与模型名匹配'] };
-  }
-  if (/404|Not Found/i.test(text)) {
-    return { title: '模型接口地址不正确', hints: ['base_url 应为服务根地址，例如 https://api.deepseek.com'] };
-  }
-  if (/429|rate limit|Too Many/i.test(text)) {
-    return { title: '模型侧限流', hints: ['降低并发或稍后重试', '必要时申请更高配额'] };
-  }
-  if (/timeout|deadline exceeded/i.test(text)) {
-    return { title: '执行超时', hints: ['缩小扫描范围', '拆分为多个任务分批执行'] };
-  }
-  if (/no such host|connection refused|dial tcp/i.test(text)) {
-    return { title: '目标或依赖服务不可达', hints: ['确认目标地址与端口可达', '检查网络策略与白名单'] };
-  }
-  if (/exit status/i.test(text)) {
-    return { title: '执行进程异常退出', hints: ['展开原始输出查看最后几行 stderr', '如为依赖问题请联系管理员'] };
-  }
-  return { title: '任务执行失败', hints: ['展开原始输出定位原因', '修复后可直接重跑'] };
+/** 任务失败时的可读归因（历史任务的事件只有 message，用与后端一致的规则兜底归类） */
+export function explainError(raw: string): { code: string; title: string; hints: string[] } {
+  const d = classifyErrorText(raw);
+  return { code: d.code, title: d.summary, hints: d.suggestions };
 }
 
 /** 再次评估：服务端复制历史任务的类型、目标、参数与附件重新下发，返回新 sessionId */
 export async function rerunTask(sessionId: string): Promise<string> {
   const res = await fetch(`/api/v1/app/tasks/${sessionId}/rerun`, { method: 'POST' });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.status !== 0) throw new Error(json.message || `再次评估失败（HTTP ${res.status}）`);
+  if (!res.ok || json.status !== 0) throw apiError(json, res.status, '再次评估失败');
   const newId = json?.data?.sessionId;
   if (!newId) throw new Error('再次评估失败：服务端未返回新任务号');
   return newId as string;
@@ -425,20 +404,20 @@ export async function rerunTask(sessionId: string): Promise<string> {
 export async function deleteTask(sessionId: string): Promise<void> {
   const res = await fetch(`/api/v1/app/tasks/${sessionId}`, { method: 'DELETE' });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.status !== 0) throw new Error(json.message || `删除失败（HTTP ${res.status}）`);
+  if (!res.ok || json.status !== 0) throw apiError(json, res.status, '删除失败');
 }
 
 /** 下载服务端报告归档快照（JSON） */
 export async function downloadReportArchive(sessionId: string, title: string): Promise<void> {
   const res = await fetch(`/api/v1/app/tasks/${sessionId}/report`);
-  if (!res.ok) throw new Error(`归档下载失败（HTTP ${res.status}）`);
+  if (!res.ok) throw apiError({}, res.status, '归档下载失败');
   const text = await res.text();
   let ok = true;
   try {
     const json = JSON.parse(text);
     if (json && json.status === 1) {
       ok = false;
-      throw new Error(json.message || '报告归档不可用');
+      throw apiError(json, res.status, '报告归档不可用');
     }
   } catch (e) {
     if (!ok) throw e;
@@ -476,7 +455,7 @@ export async function submitTask(payload: any): Promise<any> {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || json.status !== 0) {
-      throw new Error(json.message || `提交失败（HTTP ${res.status}）`);
+      throw apiError(json, res.status, '任务提交失败');
     }
     return json;
   } finally {
