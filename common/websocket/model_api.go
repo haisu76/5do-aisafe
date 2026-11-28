@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Tencent/AI-Infra-Guard/common/utils/models"
 
@@ -85,6 +86,12 @@ type ModelManager struct {
 
 const maskedToken = "********"
 
+// isAdminRequest 判断当前请求是否来自管理员。
+// 管理员可管理全部模型；其他用户只能操作自己可见的模型（本账号 + 公共）。
+func isAdminRequest(c *gin.Context) bool {
+	return c.GetString("role") == "admin"
+}
+
 // maskToken 用于在对外返回模型信息时隐藏真实的 Token。
 // 仅用于 JSON 返回，不影响数据库中实际存储的 Token。
 func maskToken(token string) string {
@@ -125,7 +132,7 @@ func HandleGetModelList(c *gin.Context, mm *ModelManager) {
 	var userModels []*database.Model
 	var err error
 
-	userModels, err = mm.modelStore.GetUserModels(username)
+	userModels, err = mm.modelStore.GetModelsForUser(username, isAdminRequest(c))
 	if err != nil {
 		log.Errorf("获取用户模型列表失败: trace_id=%s, username=%s, error=%v", traceID, username, err)
 		c.JSON(http.StatusOK, gin.H{
@@ -204,8 +211,8 @@ func HandleGetModelDetail(c *gin.Context, mm *ModelManager) {
 		return
 	}
 
-	// 3. 身份校验（只有创建者可以查看）
-	if model.Username != username {
+	// 3. 身份校验（admin 可查看全部；其他用户只能查看自己创建或公共模型）
+	if !isAdminRequest(c) && model.Username != username && model.Username != "" && model.Username != "public_user" {
 		log.Errorf("无权限查看模型: trace_id=%s, modelID=%s, username=%s, owner=%s", traceID, modelID, username, model.Username)
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
@@ -415,8 +422,10 @@ func HandleUpdateModel(c *gin.Context, mm *ModelManager) {
 
 	log.Infof("用户请求更新模型: trace_id=%s, modelID=%s, username=%s", traceID, modelID, username)
 
-	// 2. 身份校验（检查模型是否存在且属于该用户）
-	exists, err := mm.modelStore.CheckModelExistsByUser(modelID, username)
+	// 2. 归属校验：admin 可操作全部模型，其他用户只能操作自己可见的模型
+	// （历史数据记在 public_user 名下，不能按创建者用户名一刀切，否则列表里看得到却改不了）
+	isAdmin := isAdminRequest(c)
+	accessible, err := mm.modelStore.CanAccessModel(modelID, username, isAdmin)
 	if err != nil {
 		log.Errorf("检查模型权限失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, err)
 		c.JSON(http.StatusOK, gin.H{
@@ -427,17 +436,75 @@ func HandleUpdateModel(c *gin.Context, mm *ModelManager) {
 		return
 	}
 
-	if !exists {
-		log.Errorf("模型不存在或无权限: trace_id=%s, modelID=%s, username=%s", traceID, modelID, username)
+	if !accessible {
+		// 内置模型只读，和“不存在/越权”分开提示，避免误导
+		message := "模型不存在或无权限"
+		if mm.modelStore.GetYamlModel(modelID) != nil {
+			message = "内置模型（db/model.yaml）为只读，请在配置文件中修改"
+		}
+		log.Errorf("更新模型被拒绝: trace_id=%s, modelID=%s, username=%s, message=%s", traceID, modelID, username, message)
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
-			"message": "模型不存在或无权限",
+			"message": message,
 			"data":    nil,
 		})
 		return
 	}
 
-	// 3. 构造更新字段
+	// 3. 显式提交了新的 token / base_url 时先校验模型连通性，
+	// 避免把不可用的配置写入库。掩码值表示沿用原值，不触发校验；
+	// 只改名称/备注等元数据也不会触网。
+	current, err := mm.modelStore.GetModel(modelID)
+	if err != nil {
+		log.Errorf("读取模型失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, err)
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": "读取模型失败: " + err.Error(),
+			"data":    nil,
+		})
+		return
+	}
+
+	tokenChanged := req.Model.Token != "" && req.Model.Token != maskedToken
+	baseChanged := req.Model.BaseURL != "" && req.Model.BaseURL != current.BaseURL
+	if tokenChanged || baseChanged {
+		key := current.Token
+		if tokenChanged {
+			key = req.Model.Token
+		}
+		base := current.BaseURL
+		if req.Model.BaseURL != "" {
+			base = req.Model.BaseURL
+		}
+		modelName := req.Model.Model
+		if modelName == "" {
+			modelName = current.ModelName
+		}
+		ai := &models.OpenAI{
+			Key:          key,
+			Model:        modelName,
+			BaseUrl:      base,
+			ExtraHeaders: current.ExtraHeaders,
+			ExtraBody:    current.ExtraBody,
+		}
+		if !strings.HasSuffix(ai.BaseUrl, "/") {
+			ai.BaseUrl += "/"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		validErr := ai.Vaild(ctx)
+		cancel()
+		if validErr != nil {
+			log.Errorf("模型校验失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, validErr)
+			c.JSON(http.StatusOK, gin.H{
+				"status":  1,
+				"message": "模型校验失败: " + validErr.Error(),
+				"data":    nil,
+			})
+			return
+		}
+	}
+
+	// 4. 构造更新字段
 	// 支持“只改模型名称/备注，不改 key/base_url”的场景：
 	// - 前端在编辑时如果不填写 token/base_url，则保持数据库中的原值不变；
 	// - 只有在显式传入新 token/base_url 且不等于掩码串时才会更新。
@@ -528,7 +595,7 @@ func HandleUpdateModel(c *gin.Context, mm *ModelManager) {
 		updates["extra_body"] = body
 	}
 
-	err = mm.modelStore.UpdateModel(modelID, username, updates)
+	err = mm.modelStore.UpdateModel(modelID, username, isAdmin, updates)
 	if err != nil {
 		log.Errorf("更新模型失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, err)
 		c.JSON(http.StatusOK, gin.H{
@@ -579,9 +646,10 @@ func HandleDeleteModel(c *gin.Context, mm *ModelManager) {
 
 	log.Infof("用户请求删除模型: trace_id=%s, modelIDs=%v, username=%s", traceID, req.ModelIDs, username)
 
-	// 2. 身份校验（检查所有模型是否属于该用户）
+	// 2. 归属校验：admin 可删除全部模型，其他用户只能删除自己可见的模型
+	isAdmin := isAdminRequest(c)
 	for _, modelID := range req.ModelIDs {
-		exists, err := mm.modelStore.CheckModelExistsByUser(modelID, username)
+		accessible, err := mm.modelStore.CanAccessModel(modelID, username, isAdmin)
 		if err != nil {
 			log.Errorf("检查模型权限失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, err)
 			c.JSON(http.StatusOK, gin.H{
@@ -592,11 +660,15 @@ func HandleDeleteModel(c *gin.Context, mm *ModelManager) {
 			return
 		}
 
-		if !exists {
-			log.Errorf("模型不存在或无权限: trace_id=%s, modelID=%s, username=%s", traceID, modelID, username)
+		if !accessible {
+			message := "模型不存在或无权限"
+			if mm.modelStore.GetYamlModel(modelID) != nil {
+				message = "内置模型（db/model.yaml）为只读，无法删除"
+			}
+			log.Errorf("删除模型被拒绝: trace_id=%s, modelID=%s, username=%s, message=%s", traceID, modelID, username, message)
 			c.JSON(http.StatusOK, gin.H{
 				"status":  1,
-				"message": "模型不存在或无权限",
+				"message": message,
 				"data":    nil,
 			})
 			return
@@ -604,7 +676,7 @@ func HandleDeleteModel(c *gin.Context, mm *ModelManager) {
 	}
 
 	// 3. 批量删除模型
-	deletedCount, err := mm.modelStore.BatchDeleteModels(req.ModelIDs, username)
+	deletedCount, err := mm.modelStore.BatchDeleteModels(req.ModelIDs, username, isAdmin)
 	if err != nil {
 		log.Errorf("删除模型失败: trace_id=%s, modelIDs=%v, username=%s, error=%v", traceID, req.ModelIDs, username, err)
 		c.JSON(http.StatusOK, gin.H{
@@ -627,7 +699,8 @@ func HandleDeleteModel(c *gin.Context, mm *ModelManager) {
 }
 
 // HandleSetDefaultModel 设置显式默认模型接口。
-// 同一用户可见范围内只允许一条默认：清旧标新在 ModelStore 的同一事务内完成。
+// 同一范围内只允许一条默认：清旧标新在 ModelStore 的同一事务内完成。
+// admin 的范围是全部模型，其他用户是本账号 + 公共模型。
 func HandleSetDefaultModel(c *gin.Context, mm *ModelManager) {
 	traceID := getTraceID(c)
 	username := c.GetString("username")
@@ -645,11 +718,13 @@ func HandleSetDefaultModel(c *gin.Context, mm *ModelManager) {
 
 	log.Infof("用户请求设置默认模型: trace_id=%s, modelID=%s, username=%s", traceID, modelID, username)
 
-	if err := mm.modelStore.SetDefaultModel(username, modelID); err != nil {
+	if err := mm.modelStore.SetDefaultModel(username, modelID, isAdminRequest(c)); err != nil {
 		log.Errorf("设置默认模型失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, err)
 		message := "设置默认模型失败: " + err.Error()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			message = "模型不存在或无权限"
+		} else if mm.modelStore.GetYamlModel(modelID) != nil {
+			message = "内置模型（db/model.yaml）为只读，不能设为默认"
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,

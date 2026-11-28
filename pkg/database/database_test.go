@@ -571,7 +571,7 @@ func TestModelStore_UpdateModel(t *testing.T) {
 		BaseURL:   "https://example.com",
 	}))
 
-	require.NoError(t, ms.UpdateModel("model-upd", "muser4", map[string]interface{}{"model_name": "new-model"}))
+	require.NoError(t, ms.UpdateModel("model-upd", "muser4", false, map[string]interface{}{"model_name": "new-model"}))
 	got, err := ms.GetModel("model-upd")
 	require.NoError(t, err)
 	assert.Equal(t, "new-model", got.ModelName)
@@ -590,7 +590,7 @@ func TestModelStore_DeleteModel(t *testing.T) {
 		BaseURL:   "https://example.com",
 	}))
 
-	require.NoError(t, ms.DeleteModel("model-del", "muser5"))
+	require.NoError(t, ms.DeleteModel("model-del", "muser5", false))
 
 	exists, err := ms.CheckModelExists("model-del")
 	require.NoError(t, err)
@@ -613,7 +613,7 @@ func TestModelStore_BatchDeleteModels(t *testing.T) {
 		}))
 	}
 
-	n, err := ms.BatchDeleteModels(ids, "muser6")
+	n, err := ms.BatchDeleteModels(ids, "muser6", false)
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), n)
 }
@@ -640,26 +640,93 @@ func TestModelStore_CheckModelExists(t *testing.T) {
 	assert.False(t, exists)
 }
 
-func TestModelStore_CheckModelExistsByUser(t *testing.T) {
+func TestModelStore_CanAccessModel(t *testing.T) {
 	ts, ms, cleanup := newTestDB(t)
 	defer cleanup()
 
 	require.NoError(t, ts.CreateUser(&User{UserID: "mu8", Username: "muser8", Email: "muser8@t.com"}))
-	require.NoError(t, ms.CreateModel(&Model{
-		ModelID:   "model-u",
-		Username:  "muser8",
-		ModelName: "u",
-		Token:     "tok",
-		BaseURL:   "https://example.com",
-	}))
+	for _, m := range []*Model{
+		{ModelID: "model-own", Username: "muser8", ModelName: "own", Token: "tok", BaseURL: "https://example.com"},
+		{ModelID: "model-public", Username: "public_user", ModelName: "p", Token: "tok", BaseURL: "https://example.com"},
+		{ModelID: "model-other", Username: "other", ModelName: "o", Token: "tok", BaseURL: "https://example.com"},
+	} {
+		require.NoError(t, ms.CreateModel(m))
+	}
 
-	exists, err := ms.CheckModelExistsByUser("model-u", "muser8")
-	require.NoError(t, err)
-	assert.True(t, exists)
+	// 普通用户：自己创建的与公共模型可操作，他人模型不可操作
+	for id, want := range map[string]bool{"model-own": true, "model-public": true, "model-other": false} {
+		got, err := ms.CanAccessModel(id, "muser8", false)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, id)
+	}
 
-	exists, err = ms.CheckModelExistsByUser("model-u", "other")
+	// admin：全部模型都可操作
+	for _, id := range []string{"model-own", "model-public", "model-other"} {
+		got, err := ms.CanAccessModel(id, "admin", true)
+		require.NoError(t, err)
+		assert.True(t, got, id)
+	}
+
+	// 列表范围：admin 看得到他人模型，普通用户看不到
+	adminModels, err := ms.GetModelsForUser("admin", true)
 	require.NoError(t, err)
-	assert.False(t, exists)
+	assert.GreaterOrEqual(t, len(adminModels), 3)
+
+	userModels, err := ms.GetModelsForUser("muser8", false)
+	require.NoError(t, err)
+	for _, m := range userModels {
+		assert.NotEqual(t, "model-other", m.ModelID, "普通用户不应看到他人模型")
+	}
+
+	// 普通用户改/删他人模型应影响 0 行
+	require.NoError(t, ms.UpdateModel("model-other", "muser8", false, map[string]interface{}{"note": "hacked"}))
+	other, err := ms.GetModel("model-other")
+	require.NoError(t, err)
+	assert.Empty(t, other.Note, "普通用户不应改动他人模型")
+
+	n, err := ms.BatchDeleteModels([]string{"model-other"}, "muser8", false)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), n, "普通用户不应删除他人模型")
+
+	// admin 可以改他人模型
+	require.NoError(t, ms.UpdateModel("model-other", "admin", true, map[string]interface{}{"note": "by admin"}))
+	other, err = ms.GetModel("model-other")
+	require.NoError(t, err)
+	assert.Equal(t, "by admin", other.Note)
+}
+
+func TestModelStore_SetDefaultModelScope(t *testing.T) {
+	ts, ms, cleanup := newTestDB(t)
+	defer cleanup()
+
+	require.NoError(t, ts.CreateUser(&User{UserID: "msd1", Username: "msd", Email: "msd@t.com"}))
+	for _, m := range []*Model{
+		{ModelID: "sd-own", Username: "msd", ModelName: "a", Token: "tok", BaseURL: "https://example.com"},
+		{ModelID: "sd-other", Username: "other", ModelName: "b", Token: "tok", BaseURL: "https://example.com"},
+	} {
+		require.NoError(t, ms.CreateModel(m))
+	}
+
+	// 普通用户不能把他人模型设为默认
+	assert.Error(t, ms.SetDefaultModel("msd", "sd-other", false))
+
+	// 普通用户设置自己的默认
+	require.NoError(t, ms.SetDefaultModel("msd", "sd-own", false))
+	own, err := ms.GetModel("sd-own")
+	require.NoError(t, err)
+	assert.True(t, own.IsDefault)
+
+	// admin 可设置他人模型为默认，且全库只保留一条默认标记
+	require.NoError(t, ms.SetDefaultModel("admin", "sd-other", true))
+	all, err := ms.GetModelsForUser("admin", true)
+	require.NoError(t, err)
+	count := 0
+	for _, m := range all {
+		if m.IsDefault {
+			count++
+		}
+	}
+	assert.Equal(t, 1, count)
 }
 
 func TestModelStore_GetUserModels(t *testing.T) {

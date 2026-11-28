@@ -118,11 +118,32 @@ func (s *ModelStore) GetAllModels() ([]*Model, error) {
 	return models, nil
 }
 
-// GetUserModels 获取用户可见模型：显式默认（is_default）优先，其次是最近新增；
-// 没有任何显式默认时等价于历史行为（created_at DESC）。
-func (s *ModelStore) GetUserModels(username string) ([]*Model, error) {
+// modelAccessQuery 返回模型可见/可操作范围：
+// admin 可见全部模型；其他用户只看得到本账号与公共（” / public_user）模型。
+func (s *ModelStore) modelAccessQuery(username string, isAdmin bool) *gorm.DB {
+	q := s.db.Model(&Model{})
+	if isAdmin {
+		return q
+	}
+	return q.Where("username = ? or username = '' or username = 'public_user'", username)
+}
+
+// CanAccessModel 判断落库模型是否在该用户的可操作范围内。
+// db/model.yaml 中的内置模型不在库里，返回 false（只读，不能改）。
+func (s *ModelStore) CanAccessModel(modelID, username string, isAdmin bool) (bool, error) {
+	var count int64
+	err := s.modelAccessQuery(username, isAdmin).Where("model_id = ?", modelID).Count(&count).Error
+	return count > 0, err
+}
+
+// GetModelsForUser 列出用户可见模型：admin 为全部，其他用户为本账号 + 公共模型。
+// 显式默认（is_default）优先，其次是最近新增；无显式默认时等价于历史行为（created_at DESC）。
+func (s *ModelStore) GetModelsForUser(username string, isAdmin bool) ([]*Model, error) {
 	var models []*Model
-	err := s.db.Preload("User").Where("username = ? or username = '' or username = 'public_user'", username).Order("is_default DESC").Order("created_at DESC").Find(&models).Error
+	err := s.modelAccessQuery(username, isAdmin).
+		Preload("User").
+		Order("is_default DESC").Order("created_at DESC").
+		Find(&models).Error
 	if err != nil {
 		return nil, err
 	}
@@ -136,29 +157,41 @@ func (s *ModelStore) GetUserModels(username string) ([]*Model, error) {
 	return models, nil
 }
 
-// SetDefaultModel 原子地把 modelID 设为该用户可见范围内的唯一默认模型：
+// GetUserModels 获取用户可见模型（任务默认模型解析沿用此范围）。
+func (s *ModelStore) GetUserModels(username string) ([]*Model, error) {
+	return s.GetModelsForUser(username, false)
+}
+
+// SetDefaultModel 原子地把 modelID 设为该用户可操作范围内的唯一默认模型：
 // 同一事务内先清空旧标记，再设置新标记，避免出现两条默认。
-// 仅允许操作自己创建或公共（” / public_user）的模型。
-func (s *ModelStore) SetDefaultModel(username, modelID string) error {
+// admin 的范围是全部模型，其他用户是本账号 + 公共（” / public_user）模型。
+func (s *ModelStore) SetDefaultModel(username, modelID string, isAdmin bool) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var m Model
 		if err := tx.First(&m, "model_id = ?", modelID).Error; err != nil {
 			return err
 		}
-		if m.Username != username && m.Username != "" && m.Username != "public_user" {
+		if !isAdmin && m.Username != username && m.Username != "" && m.Username != "public_user" {
 			return gorm.ErrRecordNotFound
 		}
-		if err := tx.Model(&Model{}).
-			Where("username = ? or username = '' or username = 'public_user'", username).
-			Update("is_default", false).Error; err != nil {
+
+		// admin 清空全部默认标记；GORM 默认拒绝无条件更新，需要显式放行
+		var clear *gorm.DB
+		if isAdmin {
+			clear = tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Model(&Model{})
+		} else {
+			clear = tx.Model(&Model{}).
+				Where("username = ? or username = '' or username = 'public_user'", username)
+		}
+		if err := clear.Update("is_default", false).Error; err != nil {
 			return err
 		}
 		return tx.Model(&Model{}).Where("model_id = ?", modelID).Update("is_default", true).Error
 	})
 }
 
-// UpdateModel 更新模型信息
-func (s *ModelStore) UpdateModel(modelID string, username string, updates map[string]interface{}) error {
+// UpdateModel 更新模型信息：admin 可改全部模型，其他用户只能改可见范围内的模型。
+func (s *ModelStore) UpdateModel(modelID string, username string, isAdmin bool, updates map[string]interface{}) error {
 	now := time.Now().UnixMilli()
 
 	// extra_headers / extra_body 是 map 字段：map 形式的 Updates 不会走字段
@@ -179,8 +212,8 @@ func (s *ModelStore) UpdateModel(modelID string, username string, updates map[st
 	}
 
 	if len(selected) > 1 {
-		err := s.db.Model(&Model{}).
-			Where("model_id = ? AND username = ?", modelID, username).
+		err := s.modelAccessQuery(username, isAdmin).
+			Where("model_id = ?", modelID).
 			Select(selected).
 			Updates(extra).Error
 		if err != nil {
@@ -190,17 +223,17 @@ func (s *ModelStore) UpdateModel(modelID string, username string, updates map[st
 
 	// 添加更新时间
 	updates["updated_at"] = now
-	return s.db.Model(&Model{}).Where("model_id = ? AND username = ?", modelID, username).Updates(updates).Error
+	return s.modelAccessQuery(username, isAdmin).Where("model_id = ?", modelID).Updates(updates).Error
 }
 
-// DeleteModel 删除模型
-func (s *ModelStore) DeleteModel(modelID string, username string) error {
-	return s.db.Delete(&Model{}, "model_id = ? AND username = ?", modelID, username).Error
+// DeleteModel 删除模型：admin 可删全部模型，其他用户只能删可见范围内的模型。
+func (s *ModelStore) DeleteModel(modelID string, username string, isAdmin bool) error {
+	return s.modelAccessQuery(username, isAdmin).Where("model_id = ?", modelID).Delete(&Model{}).Error
 }
 
-// BatchDeleteModels 批量删除模型
-func (s *ModelStore) BatchDeleteModels(modelIDs []string, username string) (int64, error) {
-	result := s.db.Delete(&Model{}, "model_id IN ? AND username = ?", modelIDs, username)
+// BatchDeleteModels 批量删除模型，范围同 DeleteModel。
+func (s *ModelStore) BatchDeleteModels(modelIDs []string, username string, isAdmin bool) (int64, error) {
+	result := s.modelAccessQuery(username, isAdmin).Where("model_id IN ?", modelIDs).Delete(&Model{})
 	return result.RowsAffected, result.Error
 }
 
@@ -216,13 +249,6 @@ func (s *ModelStore) CheckModelExists(modelID string) (bool, error) {
 		return true, nil
 	}
 	return false, err
-}
-
-// CheckModelExistsByUser 检查用户是否拥有该模型
-func (s *ModelStore) CheckModelExistsByUser(modelID string, username string) (bool, error) {
-	var count int64
-	err := s.db.Model(&Model{}).Where("model_id = ? AND username = ?", modelID, username).Count(&count).Error
-	return count > 0, err
 }
 
 func (s *ModelStore) AutoAddModels() {

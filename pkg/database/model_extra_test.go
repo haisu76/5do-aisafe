@@ -45,7 +45,7 @@ func TestModelStoreKeepsAndClearsExtraFields(t *testing.T) {
 	assert.NotNil(t, stored.ExtraBody["provider.order"])
 
 	// 传空 map 表示清空：客户端要能删掉之前配置的头和请求体字段。
-	require.NoError(t, modelStore.UpdateModel("extra-1", "u1", map[string]interface{}{
+	require.NoError(t, modelStore.UpdateModel("extra-1", "u1", false, map[string]interface{}{
 		"extra_headers": map[string]string{},
 		"extra_body":    map[string]any{},
 	}))
@@ -56,10 +56,10 @@ func TestModelStoreKeepsAndClearsExtraFields(t *testing.T) {
 	assert.Empty(t, cleared.ExtraBody)
 
 	// 不传这两个字段则保持原值，只有显式的空 map 才是清空。
-	require.NoError(t, modelStore.UpdateModel("extra-1", "u1", map[string]interface{}{
+	require.NoError(t, modelStore.UpdateModel("extra-1", "u1", false, map[string]interface{}{
 		"extra_headers": map[string]string{"X-Title": "kept"},
 	}))
-	require.NoError(t, modelStore.UpdateModel("extra-1", "u1", map[string]interface{}{
+	require.NoError(t, modelStore.UpdateModel("extra-1", "u1", false, map[string]interface{}{
 		"note": "only the note changed",
 	}))
 
