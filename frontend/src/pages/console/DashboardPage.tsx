@@ -126,7 +126,8 @@ const DashboardPage: React.FC = () => {
     return { running, done, fail, successRate, days, byType, avgDuration, riskTotal, riskSamples, recentFinished: recentFinished.length };
   }, [tasks]);
 
-  const recent = useMemo(() => tasks.slice(0, 6), [tasks]);
+  // 只显示 4 条：与右列三张卡片的总高更接近，配合等高拉伸后底边齐平且卡片内留白更小
+  const recent = useMemo(() => tasks.slice(0, 4), [tasks]);
   const riskSum = stats.riskTotal.high + stats.riskTotal.medium + stats.riskTotal.low + stats.riskTotal.info;
   const agentHint = tasks.some(t => t.status === 'done')
     ? '最近任务执行成功'
