@@ -119,8 +119,7 @@ export const ConsoleFooter: React.FC = () => (
   <div className="foot">
     <span>AI安全综合评估平台 海狸老先生@5Do</span>
     <span className="foot-attrib" title="按 NOTICE 中的署名要求保留上游版权归属">
-      基于 Tencent Zhuque Lab AI-Infra-Guard（https://github.com/Tencent/AI-Infra-Guard）二次开发 ·{' '}
-      {new Date().toISOString().slice(0, 10)}
+      Based on Tencent Zhuque Lab AIG
     </span>
   </div>
 );
