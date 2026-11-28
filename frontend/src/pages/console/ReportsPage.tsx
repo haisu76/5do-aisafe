@@ -5,6 +5,7 @@ import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/co
 import {
   TaskRow,
   RiskCounts,
+  downloadReportArchive,
   fetchTaskList,
   loadTaskDetail,
   deriveFindings,
@@ -67,6 +68,7 @@ const ReportsPage: React.FC = () => {
       month: tasks.filter(t => t.createdAt >= monthStart).length,
       withHigh,
       samples,
+      archived: tasks.filter(t => t.reportArchived).length,
       avg: durCount ? durSum / durCount : null,
     };
   }, [tasks]);
@@ -231,6 +233,11 @@ const ReportsPage: React.FC = () => {
             <div className="metric-value">{stats.avg ? fmtDuration(stats.avg) : '—'}</div>
             <div className="metric-foot">按服务端记录的开始/结束时间计算</div>
           </div>
+          <div className="metric">
+            <div className="metric-label">已归档报告</div>
+            <div className="metric-value">{stats.archived}</div>
+            <div className="metric-foot">服务端快照可离线导出</div>
+          </div>
         </div>
 
         <section className="card">
@@ -256,7 +263,7 @@ const ReportsPage: React.FC = () => {
                   <th style={{ width: 96 }}>评估时间</th>
                   <th style={{ width: 78 }}>耗时</th>
                   <th style={{ width: 104 }}>风险</th>
-                  <th style={{ width: 178 }} className="right">
+                  <th style={{ width: 236 }} className="right">
                     操作
                   </th>
                 </tr>
@@ -269,7 +276,9 @@ const ReportsPage: React.FC = () => {
                       <Link className="t-name" to={`/report/${task.sessionId}`}>
                         {(task.title || typeMeta(task.taskType).label).slice(0, 40)}
                       </Link>
-                      <div className="t-meta">{task.sessionId.slice(0, 13)}</div>
+                      <div className="t-meta">
+                        {task.reportArchived ? `归档于 ${fmtDateTime(task.reportGeneratedAt)}` : '尚未归档'}
+                      </div>
                     </td>
                     <td>
                       <TypeTag type={task.taskType} />
@@ -289,6 +298,24 @@ const ReportsPage: React.FC = () => {
                         </button>
                         <button className="btn btn-sm btn-ghost" disabled={busy === task.sessionId} onClick={() => exportHtml(task)}>
                           HTML
+                        </button>
+                        <button
+                          className="btn btn-sm btn-ghost"
+                          disabled={busy === task.sessionId}
+                          onClick={async () => {
+                            setBusy(task.sessionId);
+                            setErr('');
+                            try {
+                              await downloadReportArchive(task.sessionId, task.title || typeMeta(task.taskType).label);
+                            } catch (e: any) {
+                              setErr(`下载归档失败：${e?.message || e}`);
+                            } finally {
+                              setBusy('');
+                            }
+                          }}
+                          title="下载服务端归档快照（JSON）"
+                        >
+                          归档
                         </button>
                       </div>
                     </td>
@@ -311,8 +338,8 @@ const ReportsPage: React.FC = () => {
         </section>
 
         <p className="hint" style={{ marginTop: 10 }}>
-          说明：报告内容由任务结果事件实时渲染；「PDF」通过浏览器打印生成，「HTML」为本地数据快照。
-          服务端报告落盘（<code>report_path</code>）与归档策略属阶段 2 范围，本次未扩表。
+          说明：报告内容由任务结果事件实时渲染；「PDF」通过浏览器打印生成，「HTML」为本地数据快照，
+          「归档」下载服务端在任务完成时落盘的归档快照（JSON），可用于离线回看与二次导出。
         </p>
       </main>
     </ConsoleShell>

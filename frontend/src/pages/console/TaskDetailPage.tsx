@@ -5,6 +5,7 @@ import { RiskBars, RiskChips, StatusBadge, TypeTag, EmptyState, RISK_COLORS } fr
 import {
   deriveFindings,
   deriveTimeline,
+  downloadReportArchive,
   explainError,
   fmtDateTime,
   fmtDuration,
@@ -321,23 +322,39 @@ const TaskDetailPage: React.FC = () => {
                   <dd>{status === 'done' ? '可查看' : '待任务完成'}</dd>
                 </div>
                 <div className="srow">
-                  <dt>归档方式</dt>
-                  <dd>结果实时渲染</dd>
+                  <dt>归档状态</dt>
+                  <dd>{detail?.reportArchived ? '已归档' : status === 'done' ? '待归档' : '—'}</dd>
+                </div>
+                <div className="srow">
+                  <dt>归档时间</dt>
+                  <dd>{detail?.reportArchived ? fmtDateTime(detail.reportGeneratedAt) : '—'}</dd>
                 </div>
                 <div className="srow">
                   <dt>导出</dt>
-                  <dd>浏览器打印 / PDF</dd>
+                  <dd>浏览器打印 / PDF / 归档快照</dd>
                 </div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                   <Link className="btn btn-sm" to={`/report/${sessionId}`} style={{ flex: 1, justifyContent: 'center' }}>
                     打开报告页
                   </Link>
-                  <Link className="btn btn-sm" to="/reports" style={{ flex: 1, justifyContent: 'center' }}>
-                    报告中心
-                  </Link>
+                  <button
+                    className="btn btn-sm"
+                    style={{ flex: 1, justifyContent: 'center' }}
+                    disabled={!detail?.reportArchived}
+                    onClick={async () => {
+                      try {
+                        await downloadReportArchive(sessionId, detail?.title || meta.label);
+                      } catch (e: any) {
+                        setErr(`下载归档失败：${e?.message || e}`);
+                      }
+                    }}
+                    title={detail?.reportArchived ? '下载服务端归档快照（JSON）' : '任务完成后自动归档'}
+                  >
+                    下载归档
+                  </button>
                 </div>
                 <div className="hint" style={{ marginTop: 8 }}>
-                  报告快照落盘（<code>report_path</code>）属阶段 2，当前不落文件。
+                  任务完成时服务端会把结果、目标、起止时间与风险汇总落成归档快照（<code>reports/&lt;sessionId&gt;.json</code>）。
                 </div>
               </div>
             </section>

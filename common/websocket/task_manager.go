@@ -518,6 +518,13 @@ func (tm *TaskManager) HandleAgentEvent(sessionId string, eventType string, even
 				} else {
 					log.Infof("任务状态已更新为已完成: sessionId=%s", sessionId)
 				}
+				// 任务状态落库后生成报告归档快照（异步，失败不影响任务状态）
+				go func() {
+					if err := tm.archiveTaskReport(sessionId); err != nil {
+						log.Errorf("报告归档失败: sessionId=%s, error=%v", sessionId, err)
+					}
+				}()
+
 				// 任务完成，可以清理资源
 				go tm.cleanupTask(sessionId)
 			}
@@ -803,20 +810,14 @@ func (tm *TaskManager) DeleteTask(sessionId string, username string, traceID str
 		tm.sendTerminationEvent(sessionId, traceID)
 	}
 
-	// 使用事务删除会话及其所有消息
-	err = tm.taskStore.DeleteSessionWithMessages(sessionId)
+	// 软删除：只打删除标记，任务与事件流保留到留存期结束，期间仍可按任务号回看
+	err = tm.taskStore.SoftDeleteSession(sessionId, time.Now().UnixMilli())
 	if err != nil {
 		log.Errorf("删除任务失败: trace_id=%s, sessionId=%s, error=%v", traceID, sessionId, err)
 		return fmt.Errorf("删除任务失败: %v", err)
 	}
 
-	// 删除附件文件
-	err = tm.deleteSessionAttachments(session)
-	if err != nil {
-		log.Errorf("删除附件文件失败: trace_id=%s, sessionId=%s, error=%v", traceID, sessionId, err)
-		// 附件删除失败不影响主流程，只记录警告
-	}
-
+	// 附件与报告归档文件在留存期结束时由清理任务统一删除
 	// 清理内存中的任务数据
 	tm.mu.Lock()
 	delete(tm.tasks, sessionId)
@@ -825,7 +826,7 @@ func (tm *TaskManager) DeleteTask(sessionId string, username string, traceID str
 	// 关闭SSE连接
 	tm.CloseSSESession(sessionId)
 
-	log.Infof("任务删除完成: trace_id=%s, sessionId=%s", traceID, sessionId)
+	log.Infof("任务已软删除: trace_id=%s, sessionId=%s", traceID, sessionId)
 	return nil
 }
 
@@ -1165,21 +1166,24 @@ func (tm *TaskManager) SearchUserTasksSimple(username string, searchParams datab
 func buildTaskSummary(session *database.Session) map[string]interface{} {
 	source, sourceLabel := resolveTaskSource(session)
 	return map[string]interface{}{
-		"sessionId":      session.ID,
-		"title":          decorateTaskTitle(session.Title, sourceLabel),
-		"rawTitle":       session.Title,
-		"taskType":       session.TaskType,
-		"status":         session.Status,
-		"countryIsoCode": session.CountryIsoCode,
-		"updatedAt":      session.UpdatedAt,
-		"createdAt":      session.CreatedAt,
-		"startedAt":      session.StartedAt,
-		"completedAt":    session.CompletedAt,
-		"durationMs":     resolveTaskDuration(session),
-		"riskSummary":    parseStoredRiskSummary(session.RiskSummary),
-		"target":         resolveTaskTarget(session),
-		"source":         source,
-		"sourceLabel":    sourceLabel,
+		"sessionId":         session.ID,
+		"title":             decorateTaskTitle(session.Title, sourceLabel),
+		"rawTitle":          session.Title,
+		"taskType":          session.TaskType,
+		"status":            session.Status,
+		"countryIsoCode":    session.CountryIsoCode,
+		"updatedAt":         session.UpdatedAt,
+		"createdAt":         session.CreatedAt,
+		"startedAt":         session.StartedAt,
+		"completedAt":       session.CompletedAt,
+		"durationMs":        resolveTaskDuration(session),
+		"riskSummary":       parseStoredRiskSummary(session.RiskSummary),
+		"target":            resolveTaskTarget(session),
+		"deletedAt":         session.DeletedAt,
+		"reportArchived":    session.ReportPath != "",
+		"reportGeneratedAt": session.ReportGeneratedAt,
+		"source":            source,
+		"sourceLabel":       sourceLabel,
 	}
 }
 
@@ -1476,24 +1480,27 @@ func (tm *TaskManager) GetTaskDetail(sessionId string, username string, traceID 
 	// 构建返回数据
 	source, sourceLabel := resolveTaskSource(session)
 	detail := map[string]interface{}{
-		"sessionId":      session.ID,
-		"title":          decorateTaskTitle(session.Title, sourceLabel),
-		"rawTitle":       session.Title,
-		"status":         session.Status,
-		"countryIsoCode": session.CountryIsoCode,
-		"createdAt":      session.CreatedAt,
-		"startedAt":      session.StartedAt,
-		"completedAt":    session.CompletedAt,
-		"durationMs":     resolveTaskDuration(session),
-		"riskSummary":    parseStoredRiskSummary(session.RiskSummary),
-		"target":         resolveTaskTarget(session),
-		"content":        session.Content,
-		"params":         params,
-		"taskType":       session.TaskType,
-		"attachments":    attachments,
-		"messages":       messageList,
-		"source":         source,
-		"sourceLabel":    sourceLabel,
+		"sessionId":         session.ID,
+		"title":             decorateTaskTitle(session.Title, sourceLabel),
+		"rawTitle":          session.Title,
+		"status":            session.Status,
+		"countryIsoCode":    session.CountryIsoCode,
+		"createdAt":         session.CreatedAt,
+		"startedAt":         session.StartedAt,
+		"completedAt":       session.CompletedAt,
+		"durationMs":        resolveTaskDuration(session),
+		"riskSummary":       parseStoredRiskSummary(session.RiskSummary),
+		"target":            resolveTaskTarget(session),
+		"deletedAt":         session.DeletedAt,
+		"reportArchived":    session.ReportPath != "",
+		"reportGeneratedAt": session.ReportGeneratedAt,
+		"content":           session.Content,
+		"params":            params,
+		"taskType":          session.TaskType,
+		"attachments":       attachments,
+		"messages":          messageList,
+		"source":            source,
+		"sourceLabel":       sourceLabel,
 	}
 	if session.Username != username {
 		delete(detail, "attachments")

@@ -128,6 +128,9 @@ func RunWebServer(options *version.Options) {
 	// 为历史已完成任务回填风险汇总（一次性，尽力而为，不阻塞启动）
 	go taskManager.BackfillRiskSummaries()
 
+	// 报告归档补齐 + 软删任务留存期清理（启动时一次，之后每 6 小时一次）
+	go taskManager.RunArchiveAndRetention()
+
 	// API 版本分组
 	v1 := r.Group("/api/v1")
 	{
@@ -258,6 +261,10 @@ func RunWebServer(options *version.Options) {
 				// 再次评估接口（复制历史任务参数重新下发）
 				tasks.POST("/:sessionId/rerun", func(c *gin.Context) {
 					HandleRerunTask(c, taskManager)
+				})
+				// 报告归档快照下载接口
+				tasks.GET("/:sessionId/report", func(c *gin.Context) {
+					HandleGetTaskReport(c, taskManager)
 				})
 			}
 			// 模型管理

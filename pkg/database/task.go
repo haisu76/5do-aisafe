@@ -44,21 +44,24 @@ type User struct {
 
 // Session 会话表（一个会话对应一个任务）
 type Session struct {
-	ID             string         `gorm:"primaryKey;column:id" json:"id"` // 会话ID，也是任务ID
-	Username       string         `gorm:"column:username;not null" json:"username"`
-	Title          string         `gorm:"column:title" json:"title"`
-	TaskType       string         `gorm:"column:task_type;not null" json:"task_type"`          // 任务类型
-	Content        string         `gorm:"column:content;not null" json:"content"`              // 任务内容
-	Params         datatypes.JSON `gorm:"column:params" json:"params"`                         // 任务参数
-	Attachments    datatypes.JSON `gorm:"column:attachments" json:"attachments"`               // 附件
-	Status         string         `gorm:"column:status;not null;default:'todo'" json:"status"` // todo, doing, done, error
-	AssignedAgent  string         `gorm:"column:assigned_agent" json:"assigned_agent"`         // 分配的Agent
-	CountryIsoCode string         `gorm:"column:contry_iso_code" json:"countryIsoCode"`        // 标识语言
-	StartedAt      *int64         `gorm:"column:started_at" json:"started_at"`                 // 时间戳毫秒级
-	CompletedAt    *int64         `gorm:"column:completed_at" json:"completed_at"`             // 时间戳毫秒级
-	RiskSummary    string         `gorm:"column:risk_summary" json:"risk_summary"`             // 终态风险计数汇总（JSON），空表示结果中无风险等级字段
-	CreatedAt      int64          `gorm:"column:created_at;not null" json:"created_at"`        // 时间戳毫秒级
-	UpdatedAt      int64          `gorm:"column:updated_at;not null" json:"updated_at"`        // 时间戳毫秒级
+	ID                string         `gorm:"primaryKey;column:id" json:"id"` // 会话ID，也是任务ID
+	Username          string         `gorm:"column:username;not null" json:"username"`
+	Title             string         `gorm:"column:title" json:"title"`
+	TaskType          string         `gorm:"column:task_type;not null" json:"task_type"`            // 任务类型
+	Content           string         `gorm:"column:content;not null" json:"content"`                // 任务内容
+	Params            datatypes.JSON `gorm:"column:params" json:"params"`                           // 任务参数
+	Attachments       datatypes.JSON `gorm:"column:attachments" json:"attachments"`                 // 附件
+	Status            string         `gorm:"column:status;not null;default:'todo'" json:"status"`   // todo, doing, done, error
+	AssignedAgent     string         `gorm:"column:assigned_agent" json:"assigned_agent"`           // 分配的Agent
+	CountryIsoCode    string         `gorm:"column:contry_iso_code" json:"countryIsoCode"`          // 标识语言
+	StartedAt         *int64         `gorm:"column:started_at" json:"started_at"`                   // 时间戳毫秒级
+	CompletedAt       *int64         `gorm:"column:completed_at" json:"completed_at"`               // 时间戳毫秒级
+	RiskSummary       string         `gorm:"column:risk_summary" json:"risk_summary"`               // 终态风险计数汇总（JSON），空表示结果中无风险等级字段
+	DeletedAt         *int64         `gorm:"column:deleted_at" json:"deleted_at"`                   // 软删除时间戳，nil 表示未删除
+	ReportPath        string         `gorm:"column:report_path" json:"report_path"`                 // 报告归档文件路径
+	ReportGeneratedAt *int64         `gorm:"column:report_generated_at" json:"report_generated_at"` // 报告归档生成时间戳
+	CreatedAt         int64          `gorm:"column:created_at;not null" json:"created_at"`          // 时间戳毫秒级
+	UpdatedAt         int64          `gorm:"column:updated_at;not null" json:"updated_at"`          // 时间戳毫秒级
 
 	// 关联关系
 	User     User          `gorm:"foreignKey:Username" json:"user"`
@@ -252,6 +255,42 @@ func (s *TaskStore) GetDoneSessionsMissingRiskSummary(limit int) ([]*Session, er
 	return sessions, err
 }
 
+// UpdateSessionReportArchive 记录报告归档文件路径与生成时间
+func (s *TaskStore) UpdateSessionReportArchive(sessionID string, path string, at int64) error {
+	return s.db.Model(&Session{}).Where("id = ?", sessionID).Updates(map[string]interface{}{
+		"report_path":         path,
+		"report_generated_at": &at,
+	}).Error
+}
+
+// SoftDeleteSession 软删除会话：只打标记，数据与附件保留到留存期结束
+func (s *TaskStore) SoftDeleteSession(sessionID string, at int64) error {
+	return s.db.Model(&Session{}).Where("id = ?", sessionID).Updates(map[string]interface{}{
+		"deleted_at": &at,
+		"updated_at": at,
+	}).Error
+}
+
+// GetDoneSessionsMissingReport 读取已完成但还没有归档报告的任务
+func (s *TaskStore) GetDoneSessionsMissingReport(limit int) ([]*Session, error) {
+	var sessions []*Session
+	err := s.db.Where("status = ? AND (report_path IS NULL OR report_path = '')", "done").
+		Order("created_at desc").
+		Limit(limit).
+		Find(&sessions).Error
+	return sessions, err
+}
+
+// GetSessionsDeletedBefore 读取已软删且超过留存期的任务（用于物理清理）
+func (s *TaskStore) GetSessionsDeletedBefore(before int64, limit int) ([]*Session, error) {
+	var sessions []*Session
+	err := s.db.Where("deleted_at IS NOT NULL AND deleted_at <= ?", before).
+		Order("deleted_at asc").
+		Limit(limit).
+		Find(&sessions).Error
+	return sessions, err
+}
+
 // UpdateSession 更新会话信息
 func (s *TaskStore) UpdateSession(sessionID string, updates map[string]interface{}) error {
 	// 添加更新时间
@@ -426,7 +465,8 @@ func (s *TaskStore) SearchUserSessionsSimple(username string, searchParams Simpl
 }
 
 func (s *TaskStore) visibleSessionsQuery(username string) *gorm.DB {
-	query := s.db.Model(&Session{})
+	// 软删除的任务默认不出现在列表与搜索结果中，但仍可通过任务号直接查看
+	query := s.db.Model(&Session{}).Where("deleted_at IS NULL")
 
 	if username == publicUserUsername || username == "" {
 		return query.Where(

@@ -28,6 +28,12 @@ export interface TaskRow {
   riskSummary?: RiskCounts | null;
   /** 评估目标：任务内容，缺失时取附件名 */
   target?: string;
+  /** 软删除时间（毫秒），null 表示未删除 */
+  deletedAt?: number | null;
+  /** 报告是否已归档（服务端落盘快照） */
+  reportArchived?: boolean;
+  /** 报告归档生成时间（毫秒） */
+  reportGeneratedAt?: number | null;
   source?: string;
   sourceLabel?: string;
 }
@@ -413,6 +419,36 @@ export async function rerunTask(sessionId: string): Promise<string> {
   const newId = json?.data?.sessionId;
   if (!newId) throw new Error('再次评估失败：服务端未返回新任务号');
   return newId as string;
+}
+
+/** 删除任务（服务端软删除，留存期内仍可按任务号回看） */
+export async function deleteTask(sessionId: string): Promise<void> {
+  const res = await fetch(`/api/v1/app/tasks/${sessionId}`, { method: 'DELETE' });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.status !== 0) throw new Error(json.message || `删除失败（HTTP ${res.status}）`);
+}
+
+/** 下载服务端报告归档快照（JSON） */
+export async function downloadReportArchive(sessionId: string, title: string): Promise<void> {
+  const res = await fetch(`/api/v1/app/tasks/${sessionId}/report`);
+  if (!res.ok) throw new Error(`归档下载失败（HTTP ${res.status}）`);
+  const text = await res.text();
+  let ok = true;
+  try {
+    const json = JSON.parse(text);
+    if (json && json.status === 1) {
+      ok = false;
+      throw new Error(json.message || '报告归档不可用');
+    }
+  } catch (e) {
+    if (!ok) throw e;
+  }
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${title || sessionId}-${sessionId}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 /**

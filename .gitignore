@@ -54,5 +54,6 @@ ai-infra-guard
 ai-infra-guard.new
 ai-infra-guard.prev
 /agent
+reports/
 .backup-*/
 *.log

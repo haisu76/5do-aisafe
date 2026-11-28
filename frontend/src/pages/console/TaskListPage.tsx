@@ -5,6 +5,7 @@ import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/co
 import {
   TaskRow,
   TASK_TYPE_ORDER,
+  deleteTask,
   fetchTaskList,
   fmtDateTime,
   fmtDuration,
@@ -23,6 +24,7 @@ const TaskListPage: React.FC = () => {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState('');
+  const [removing, setRemoving] = useState('');
   const [err, setErr] = useState('');
   const navigate = useNavigate();
 
@@ -85,6 +87,21 @@ const TaskListPage: React.FC = () => {
     }
   };
 
+  const handleDelete = async (task: TaskRow) => {
+    const label = task.title || typeMeta(task.taskType).label;
+    if (!window.confirm(`删除任务「${label}」？\n任务会从列表隐藏，结果、事件流与附件按留存期保留，期间仍可通过任务号回看。`)) return;
+    setRemoving(task.sessionId);
+    setErr('');
+    try {
+      await deleteTask(task.sessionId);
+      setTasks(prev => prev.filter(x => x.sessionId !== task.sessionId));
+    } catch (e: any) {
+      setErr(`删除失败：${e?.message || e}`);
+    } finally {
+      setRemoving('');
+    }
+  };
+
   return (
     <ConsoleShell runningCount={counts.doing}>
       <main className="page">
@@ -107,7 +124,7 @@ const TaskListPage: React.FC = () => {
 
         <div className="banner" style={{ marginBottom: 14 }}>
           <span>
-            <b>存档说明</b>：任务与事件流已全量入库，删除操作目前是物理删除（后端保留策略在阶段 2 落地）。
+            <b>存档说明</b>：任务与事件流默认全量留存，可回看、可再次评估；删除为软删除，留存期内仍可按任务号查看，到期后自动清理。
           </span>
         </div>
 
@@ -178,7 +195,7 @@ const TaskListPage: React.FC = () => {
                   <th style={{ width: 96 }}>创建时间</th>
                   <th style={{ width: 78 }}>耗时</th>
                   <th style={{ width: 104 }}>风险</th>
-                  <th style={{ width: 150 }} className="right">
+                  <th style={{ width: 196 }} className="right">
                     操作
                   </th>
                 </tr>
@@ -228,6 +245,14 @@ const TaskListPage: React.FC = () => {
                             title="用本次任务的类型、目标与参数重新发起一次评估"
                           >
                             {busy === t.sessionId ? '提交中' : '再次评估'}
+                          </button>
+                          <button
+                            className="btn btn-sm btn-ghost"
+                            disabled={removing === t.sessionId}
+                            onClick={() => handleDelete(t)}
+                            title="软删除：从列表隐藏，留存期内仍可按任务号回看"
+                          >
+                            {removing === t.sessionId ? '删除中' : '删除'}
                           </button>
                         </div>
                       </td>
