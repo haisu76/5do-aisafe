@@ -65,7 +65,7 @@ export const TopBar: React.FC<{ runningCount?: number }> = ({ runningCount }) =>
             5<em>Do</em>
           </span>
           <span className="brand-div" />
-          <span className="brand-sub">大模型安全评估平台</span>
+          <span className="brand-sub">AI安全综合评估平台</span>
         </Link>
 
         <nav className="nav">

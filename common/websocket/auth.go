@@ -577,7 +577,7 @@ const loginPageTpl = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>登录 · 5Do 大模型安全评估平台</title>
+<title>登录 · 5Do AI安全综合评估平台</title>
 <style>
 *{box-sizing:border-box}
 html,body{height:100%%}
@@ -630,7 +630,7 @@ font:11px/1.6 "Cascadia Mono",Consolas,monospace;color:#A8ADB0}
 <div class="shell">
   <section class="side">
     <div class="brand"><span class="mark">5</span><b>5<em>Do</em></b></div>
-    <h1>大模型安全<br>评估平台</h1>
+    <h1>AI安全<br>综合评估平台</h1>
     <p>面向大模型应用与基础设施的自动化风险评估，覆盖任务编排、证据留存与报告归档。</p>
     <ul class="pts">
       <li><i></i>多账号登录，操作身份贯穿任务与审计</li>

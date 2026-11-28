@@ -43,7 +43,7 @@ const Header: React.FC<HeaderProps> = ({
               <span
                 className='font-[tencentSans] text-xl brand-gradient-text'
                 style={{ fontFamily: 'tencentSans', letterSpacing: '0.1em' }}
-              >大模型安全评估平台</span>
+              >AI安全综合评估平台</span>
             </h1>
           </button>
           <div className='flex items-center gap-2'>

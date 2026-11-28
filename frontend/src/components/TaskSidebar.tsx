@@ -398,7 +398,7 @@ const TaskSidebar: React.FC = () => {
             <h2
               className='text-base font-semibold brand-gradient-text whitespace-nowrap'
               style={{ fontFamily: 'tencentSans', letterSpacing: '0.02em' }}
-            >大模型安全评估平台</h2>
+            >AI安全综合评估平台</h2>
             {import.meta.env.VITE_SHOW_PRO_LOGO === 'true' && (
               <span className="ml-2 px-2 py-1 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-purple-600 rounded-full shadow-lg" style={{ fontFamily: "'tencentSans', sans-serif", letterSpacing: '0.05em' }}>
                 PRO
