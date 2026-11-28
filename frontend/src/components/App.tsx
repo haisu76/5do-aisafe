@@ -12,6 +12,7 @@ import TaskDetailPage from '../pages/console/TaskDetailPage';
 import ReportsPage from '../pages/console/ReportsPage';
 import WorkspacePage from '../pages/console/WorkspacePage';
 import SettingsPage from '../pages/console/SettingsPage';
+import OpLogPage from '../pages/console/OpLogPage';
 import { Toaster } from './ui/sonner';
 import { isDocSiteMode, extraRoutes } from '@/config/privateModules';
 import '../styles/console.css';
@@ -26,6 +27,7 @@ import '../styles/console.css';
  *   /reports             报告中心
  *   /workspace           旧聊天工作台（保留老链接）
  *   /workspace/:sessionId 旧聊天工作台 + 深链到指定任务
+ *   /oplogs              操作日志（仅管理员）
  */
 const ConsoleRoutes: React.FC = () => (
   <Routes>
@@ -36,6 +38,7 @@ const ConsoleRoutes: React.FC = () => (
     <Route path="reports" element={<ReportsPage />} />
     <Route path="workspace" element={<WorkspacePage />} />
     <Route path="workspace/:sessionId" element={<WorkspacePage />} />
+    <Route path="oplogs" element={<OpLogPage />} />
     <Route path="settings" element={<SettingsPage />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes>
