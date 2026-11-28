@@ -37,7 +37,6 @@ import {
   Lock,
 } from 'lucide-react';
 import Header from '../components/Header';
-import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useReportPrint } from '../components/detailPanel/useReportPrint';
 import { modelApi } from '../lib/modelApi';
 import { relayApi, RelayModel } from '../lib/relayApi';
@@ -999,7 +998,7 @@ const LLMProxyDetectPage: React.FC = () => {
   if (view === 'report') {
     return (
       <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
-        <Header backButtonLeftSlot={<LanguageSwitcher />} />
+        <Header />
 
         <main className="flex-1 overflow-y-auto">
           <div ref={reportRef} className="print-content-wrapper max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -1254,7 +1253,7 @@ const LLMProxyDetectPage: React.FC = () => {
   return (
     <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
       {/* Top Navigation Bar (shared Header, same as user manual) */}
-      <Header backButtonLeftSlot={<LanguageSwitcher />} />
+      <Header />
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto">

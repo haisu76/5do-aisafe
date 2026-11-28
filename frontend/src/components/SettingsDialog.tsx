@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { 
   Settings, 
   Blocks, 
-  Globe,
   ScrollText,
   X,
   Bot,
@@ -15,7 +14,6 @@ import { runDataSync } from '../lib/updateData';
 // 模型管理已收敛到主菜单「设置 → 模型配置」，工作台设置不再保留重复入口。
 import KnowledgeBaseSettings, { KnowledgeBaseSettingsRef } from './management/KnowledgeBaseDialog';
 import AgentManagementDialog from './management/AgentManagementDialog';
-import LanguageSwitcher from './LanguageSwitcher';
 import Changelog from './Changelog';
 // The open-source build always shows the "Update data" button (used to sync the latest community fingerprint/vulnerability databases)
 const showUpdateDataButton = true;
@@ -23,7 +21,7 @@ const showUpdateDataButton = true;
 interface SettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: 'plugins' | 'agents' | 'language' | 'changelog';
+  initialTab?: 'plugins' | 'agents' | 'changelog';
 }
 
 const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDialogProps) => {
@@ -75,7 +73,6 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
   const menuItems = [
     { id: 'agents', icon: Bot, label: t('task.agentConfig') },
     { id: 'plugins', icon: Blocks, label: t('task.pluginManagement') },
-    { id: 'language', icon: Globe, label: t('language.switch') || 'Language' },
     { id: 'changelog', icon: ScrollText, label: t('common.changelog') || 'Changelog' },
   ];
 
@@ -132,14 +129,6 @@ const SettingsDialog = ({ isOpen, onClose, initialTab = 'plugins' }: SettingsDia
                 <div className="flex-1 overflow-hidden relative flex flex-col">
                     {activeTab === 'plugins' && <KnowledgeBaseSettings ref={knowledgeBaseRef} />}
                     {activeTab === 'agents' && <AgentManagementDialog />}
-                    {activeTab === 'language' && (
-                        <div className="p-6 flex flex-col items-center justify-center h-full">
-                            <h3 className="text-lg font-medium text-gray-700 mb-6">{t('language.select')}</h3>
-                             <div className="scale-150">
-                                <LanguageSwitcher />
-                             </div>
-                        </div>
-                    )}
                     {activeTab === 'changelog' && (
                         <Changelog 
                             onVersionLoaded={handleVersionLoaded}

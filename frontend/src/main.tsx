@@ -7,7 +7,6 @@ import { AppShell } from './config/privateModules';
 import './index.css';
 import { initPromise } from './i18n';
 import App from './App.tsx';
-import LanguageQuerySync from './components/LanguageQuerySync.tsx';
 import { applyTranslateDomFix } from './utils/domTranslateFix';
 
 // Fix DOM conflicts between translation extensions (Chrome / Google Translate, etc.) and React
@@ -36,7 +35,6 @@ const renderApp = () => {
       <ErrorBoundary>
         <BrowserRouter basename={env.VITE_BASENAME}>
           <AppShell>
-            <LanguageQuerySync />
             <App />
           </AppShell>
         </BrowserRouter>

@@ -1,7 +1,5 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
-import { LanguageStorage } from '../utils/languageStorage';
 
 import en from './locales/en.json';
 import zh from './locales/zh.json';
@@ -55,36 +53,17 @@ const getOverride = (lang: string): Record<string, any> => {
 const mergedZh = deepMerge(zh as Record<string, any>, getOverride('zh'));
 const mergedEn = deepMerge(en as Record<string, any>, getOverride('en'));
 
-const SUPPORTED_LANGUAGES = ['zh', 'en'];
-
-const getLanguageFromUrl = () => {
-  if (typeof window === 'undefined') {
-    return null;
+// 界面固定中文：清掉历史语言缓存（老用户下次加载回到中文），
+// 同时不再支持 ?lang= 这类隐藏入口。底层 i18n 的 en 资源仍保留。
+const FIXED_LANGUAGE = 'zh';
+if (typeof window !== 'undefined') {
+  try {
+    window.sessionStorage.removeItem('i18nextLng');
+    window.localStorage.removeItem('i18nextLng');
+  } catch {
+    /* 隐私模式下忽略 */
   }
-  const urlLang = new URLSearchParams(window.location.search).get('lang');
-  if (urlLang && SUPPORTED_LANGUAGES.includes(urlLang)) {
-    return urlLang;
-  }
-  return null;
-};
-
-// Get the initial language setting
-const getInitialLanguage = () => {
-  const urlLang = getLanguageFromUrl();
-  if (urlLang) {
-    LanguageStorage.setLanguage(urlLang);
-    return urlLang;
-  }
-  const sessionLang = sessionStorage.getItem('i18nextLng');
-  if (sessionLang) return sessionLang;
-  const localLang = localStorage.getItem('i18nextLng');
-  if (localLang) return localLang;
-
-  const browserLang = navigator.language;
-  if (browserLang.startsWith('zh')) return 'zh';
-  if (browserLang.startsWith('en')) return 'en';
-  return 'zh';
-};
+}
 
 const resources = {
   en: { translation: mergedEn },
@@ -93,23 +72,16 @@ const resources = {
 
 // Initialize i18n
 const initPromise = i18n
-  .use(LanguageDetector)
   .use(initReactI18next)
   .init({
     resources,
     fallbackLng: 'zh',
-    lng: getInitialLanguage(),
+    lng: FIXED_LANGUAGE,
     debug: false,
     interpolation: {
       escapeValue: false,
       prefix: '{{',
       suffix: '}}',
-    },
-    detection: {
-      order: ['localStorage', 'sessionStorage', 'navigator'],
-      caches: ['localStorage', 'sessionStorage'],
-      lookupLocalStorage: 'i18nextLng',
-      lookupSessionStorage: 'i18nextLng',
     },
   });
 

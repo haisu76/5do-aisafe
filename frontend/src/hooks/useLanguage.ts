@@ -6,18 +6,13 @@ export const useLanguage = () => {
   const { i18n } = useTranslation();
   const [currentLanguage, setCurrentLanguage] = useState<string>(i18n.language);
 
-  // Initialize language setting
+  // 界面固定中文：忽略历史保存值与浏览器语言，统一回到 zh
   useEffect(() => {
-    // Get the saved language setting
-    const savedLanguage = LanguageStorage.getRecommendedLanguage();
-
-    // Switch when the i18n language differs from the saved one
-    if (savedLanguage !== i18n.language) {
-      i18n.changeLanguage(savedLanguage);
+    LanguageStorage.clearLanguage();
+    if (i18n.language !== 'zh') {
+      i18n.changeLanguage('zh');
     }
-
-    // Update the current language state
-    setCurrentLanguage(i18n.language);
+    setCurrentLanguage('zh');
   }, []); // Run only once on mount
 
   // Listen for i18n language changes

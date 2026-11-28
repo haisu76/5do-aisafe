@@ -7,7 +7,6 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { BookOpen, Bug, Key, AlertTriangle, Users, HelpCircle, ShieldCheck, Settings2, Bot, Sparkles } from 'lucide-react';
 import Header from '../components/Header';
-import LanguageSwitcher from '../components/LanguageSwitcher';
 import { docVariant, isDocSiteMode } from '@/config/privateModules';
 
 // Document baseNames that support the "variant" suffix (the same doc has different versions per release)
@@ -261,11 +260,7 @@ const HelpDocumentPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Header
-        backButtonText={backButtonText}
-        onBackClick={handleBackClick}
-        backButtonLeftSlot={<LanguageSwitcher />}
-      />
+      <Header backButtonText={backButtonText} onBackClick={handleBackClick} />
 
       {/* Content area */}
       <div className="w-full h-[calc(100vh-80px)]">

@@ -10,7 +10,6 @@ import { fmtDateTime } from '../../lib/taskInsights';
 import ModelManagementSettings from '../../components/management/ModelManagementDialog';
 import AgentManagementDialog from '../../components/management/AgentManagementDialog';
 import KnowledgeBaseSettings, { type KnowledgeBaseSettingsRef } from '../../components/management/KnowledgeBaseDialog';
-import LanguageSwitcher from '../../components/LanguageSwitcher';
 import Changelog from '../../components/Changelog';
 import {
   MeInfo,
@@ -29,7 +28,6 @@ const SETTING_TABS = [
   { k: 'models', t: '模型配置' },
   { k: 'agents', t: '智能体配置' },
   { k: 'kb', t: '插件与知识库' },
-  { k: 'language', t: '语言' },
   { k: 'changelog', t: '更新日志' },
 ] as const;
 
@@ -297,19 +295,6 @@ const SettingsPage: React.FC = () => {
             )}
             <div className="card-body" style={{ padding: 0, height: 620, overflow: 'hidden' }}>
               <KnowledgeBaseSettings ref={kbRef} />
-            </div>
-          </section>
-        )}
-        {tab === 'language' && (
-          <section className="card">
-            <div className="card-head">
-              <span className="card-title">界面语言</span>
-              <span className="card-sub">切换后立即生效</span>
-            </div>
-            <div className="card-body" style={{ display: 'flex', justifyContent: 'center', padding: '48px 0' }}>
-              <div style={{ transform: 'scale(1.5)' }}>
-                <LanguageSwitcher />
-              </div>
             </div>
           </section>
         )}
