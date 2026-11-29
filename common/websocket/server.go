@@ -54,9 +54,10 @@ func RunWebServer(options *version.Options) {
 	r := gin.Default()
 	// 5Do: 登录鉴权（口令保护）。必须在任何路由注册之前注册，才能覆盖全部 handler 与 NoRoute。
 	authCfg := loadAuthConfig()
-	registerAuthRoutes(r, authCfg)
-	// 统一安全响应头 + 请求体上限（防止超大 payload 长时间占用连接）
+	// 安全响应头需要在注册任何路由之前挂载，否则先注册的 /login 等页面不会经过该中间件
 	r.Use(securityHeadersMiddleware())
+	registerAuthRoutes(r, authCfg)
+	// 请求体上限（防止超大 payload 长时间占用连接）
 	r.Use(requestBodyLimitMiddleware(8 << 20))
 	r.Use(authMiddleware(authCfg))
 	registerPasswordRoutes(r, authCfg) // 需在中间件之后：改口令必须已登录
