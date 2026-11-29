@@ -16,7 +16,7 @@ const NAV: NavItem[] = [
   { key: 'new', to: '/tasks/new', label: '新建评估' },
   { key: 'reports', to: '/reports', label: '报告中心' },
   { key: 'workspace', to: '/workspace', label: '执行工作台' },
-  { key: 'kb', label: '知识库', soon: true },
+  { key: 'kb', to: '/kb', label: '知识库' },
   { key: 'models', label: '模型管理', soon: true },
   { key: 'logs', to: '/oplogs', label: '操作日志', adminOnly: true },
   { key: 'settings', to: '/settings', label: '设置', adminOnly: true },
@@ -28,6 +28,7 @@ function activeKey(pathname: string) {
   if (pathname.startsWith('/tasks')) return 'tasks';
   if (pathname.startsWith('/reports') || pathname.startsWith('/report/')) return 'reports';
   if (pathname.startsWith('/workspace')) return 'workspace';
+  if (pathname.startsWith('/kb')) return 'kb';
   if (pathname.startsWith('/oplogs')) return 'logs';
   if (pathname.startsWith('/settings')) return 'settings';
   return '';

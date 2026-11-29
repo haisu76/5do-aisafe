@@ -10,6 +10,7 @@ import TaskListPage from '../pages/console/TaskListPage';
 import NewTaskPage from '../pages/console/NewTaskPage';
 import TaskDetailPage from '../pages/console/TaskDetailPage';
 import ReportsPage from '../pages/console/ReportsPage';
+import KnowledgeBasePage from '../pages/console/KnowledgeBasePage';
 import WorkspacePage from '../pages/console/WorkspacePage';
 import SettingsPage from '../pages/console/SettingsPage';
 import OpLogPage from '../pages/console/OpLogPage';
@@ -36,6 +37,7 @@ const ConsoleRoutes: React.FC = () => (
     <Route path="tasks/new" element={<NewTaskPage />} />
     <Route path="tasks/:sessionId" element={<TaskDetailPage />} />
     <Route path="reports" element={<ReportsPage />} />
+    <Route path="kb" element={<KnowledgeBasePage />} />
     <Route path="workspace" element={<WorkspacePage />} />
     <Route path="workspace/:sessionId" element={<WorkspacePage />} />
     <Route path="oplogs" element={<OpLogPage />} />
