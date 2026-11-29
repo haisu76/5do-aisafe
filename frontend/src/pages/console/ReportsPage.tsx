@@ -16,6 +16,7 @@ import {
   shortTaskNo,
   typeMeta,
 } from '../../lib/taskInsights';
+import { buildReportHtml } from '../../lib/reportHtml';
 
 const ReportsPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
@@ -85,68 +86,23 @@ const ReportsPage: React.FC = () => {
         break;
       }
     }
-    const risk: RiskCounts | null = detail?.riskSummary || null;
-    const findings = deriveFindings(result, 100);
-    const meta = typeMeta(detail?.taskType || task.taskType || '');
-    const startedAt = Number(detail?.startedAt) || Number(detail?.createdAt) || 0;
-    const created = startedAt ? new Date(startedAt).toLocaleString('zh-CN') : '—';
-    const dur = typeof detail?.durationMs === 'number' ? detail.durationMs : null;
-
-    const rowsHtml = findings
-      .map(
-        f =>
-          `<tr><td class="sev ${f.severity}">${
-            f.severity === 'h' ? '高危' : f.severity === 'm' ? '中危' : f.severity === 'l' ? '低危' : '信息'
-          }</td><td>${escapeHtml(f.title)}</td><td class="mono">${escapeHtml(f.meta || '')}</td></tr>`,
-      )
-      .join('');
-
-    return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(
-      task.title || meta.label,
-    )} · 评估报告</title><style>
-      body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#15181A;margin:40px auto;max-width:900px;line-height:1.65;font-size:13px}
-      h1{font-family:"Songti SC",serif;font-size:22px;margin:0 0 6px}
-      .sub{color:#838A8E;font-size:12px;margin-bottom:20px}
-      table{width:100%;border-collapse:collapse;margin:12px 0 22px}
-      th,td{border:1px solid #E1E1D9;padding:7px 9px;text-align:left;vertical-align:top}
-      th{background:#FBFBF7;font-weight:600;font-size:12px;color:#474D51}
-      .mono{font-family:Consolas,monospace;font-size:11.5px}
-      .sev{font-weight:600;white-space:nowrap}
-      .sev.h{color:#B0352A}.sev.m{color:#8A5714}.sev.l{color:#3D5B45}.sev.i{color:#6B747B}
-      .kpi{display:flex;gap:26px;margin:14px 0 18px}
-      .kpi div{border-left:2px solid #0F3D38;padding-left:10px}
-      .kpi b{display:block;font-size:20px;font-family:Consolas,monospace}
-      .kpi span{color:#838A8E;font-size:11.5px}
-      pre{background:#1E2122;color:#B9C0B8;padding:12px;border-radius:4px;font-size:11px;overflow:auto;max-height:420px}
-      footer{margin-top:28px;color:#A8ADB0;font-size:11px;border-top:1px solid #E1E1D9;padding-top:10px}
-    </style></head><body>
-      <h1>${escapeHtml(task.title || meta.label)}</h1>
-      <div class="sub"><svg viewBox="0 0 64 64" width="15" height="15" style="vertical-align:-3px;margin-right:6px"><path fill-rule="evenodd" fill="#0F3D38" d="M15 11H30A21 21 0 0 1 30 53H15Z M45 32L36.02 44.36L21.48 39.64L21.48 24.36L36.02 19.64Z"/></svg>5Do AI安全综合评估平台 · ${meta.label}（${escapeHtml(detail?.taskType || '')}） · 任务号 ${escapeHtml(
-      shortTaskNo(task.sessionId),
-    )}</div>
-      <table>
-        <tr><th style="width:110px">目标</th><td class="mono">${escapeHtml(String(detail?.target || detail?.content || '—'))}</td></tr>
-        <tr><th>研判模型</th><td class="mono">${escapeHtml(String(detail?.params?.model_id || '—'))}</td></tr>
-        <tr><th>评估时间</th><td class="mono">${created}${dur ? ` · 耗时 ${fmtDuration(dur)}` : ''}${
-        detail?.completedAt ? ` · 结束于 ${new Date(detail.completedAt).toLocaleString('zh-CN')}` : ''
-      }</td></tr>
-        <tr><th>Session</th><td class="mono">${escapeHtml(task.sessionId)}</td></tr>
-      </table>
-      <div class="kpi">
-        <div><b>${risk ? risk.high : '—'}</b><span>高危</span></div>
-        <div><b>${risk ? risk.medium : '—'}</b><span>中危</span></div>
-        <div><b>${risk ? risk.low : '—'}</b><span>低危</span></div>
-        <div><b>${risk ? risk.info : '—'}</b><span>信息</span></div>
-      </div>
-      ${
-        findings.length
-          ? `<table><thead><tr><th style="width:64px">等级</th><th>风险项</th><th style="width:40%">位置 / 说明</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
-          : '<p style="color:#838A8E">结果中没有可枚举的风险条目，完整结果见下方原始数据。</p>'
-      }
-      <h3 style="font-size:14px;margin:22px 0 6px">原始结果</h3>
-      <pre>${escapeHtml(JSON.stringify(result ?? {}, null, 2)).slice(0, 60000)}</pre>
-      <footer>由 5Do 控制台导出 · 数据来源为任务结果事件（未落盘快照）</footer>
-    </body></html>`;
+    return buildReportHtml({
+      sessionId: task.sessionId,
+      taskType: detail?.taskType || task.taskType || '',
+      title: task.title,
+      target: detail?.target || detail?.content || '',
+      modelId: detail?.params?.model_id || '',
+      startedAt: detail?.startedAt || detail?.createdAt,
+      completedAt: detail?.completedAt,
+      durationMs: typeof detail?.durationMs === 'number' ? detail.durationMs : null,
+      risk: detail?.riskSummary || null,
+      findings: deriveFindings(result, 100).map(f => ({
+        severity: f.severity,
+        title: f.title,
+        meta: f.meta,
+      })),
+      raw: result ?? {},
+    });
   };
 
   const exportHtml = async (task: TaskRow) => {
