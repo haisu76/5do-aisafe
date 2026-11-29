@@ -260,7 +260,7 @@ func HandleCreateModel(c *gin.Context, mm *ModelManager) {
 		log.Errorf("请求参数解析失败: trace_id=%s, username=%s, error=%v", traceID, username, err)
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
-			"message": "请求参数错误: " + err.Error(),
+			"message": friendlyBindError(err, "模型 ID、模型名称、接口地址、Token 均为必填项"),
 			"data":    nil,
 		})
 		return
@@ -505,13 +505,16 @@ func HandleUpdateModel(c *gin.Context, mm *ModelManager) {
 	}
 
 	// 4. 构造更新字段
-	// 支持“只改模型名称/备注，不改 key/base_url”的场景：
-	// - 前端在编辑时如果不填写 token/base_url，则保持数据库中的原值不变；
-	// - 只有在显式传入新 token/base_url 且不等于掩码串时才会更新。
-	updates := map[string]interface{}{
-		"model_name": req.Model.Model,
-		"note":       req.Model.Note,
-		"limit":      req.Model.Limit,
+	// 采用“局部更新”语义：只写入本次显式提交的字段，避免仅改备注时把模型名/并发上限清空。
+	updates := map[string]interface{}{}
+	if strings.TrimSpace(req.Model.Model) != "" {
+		updates["model_name"] = req.Model.Model
+	}
+	if req.Model.Note != "" {
+		updates["note"] = req.Model.Note
+	}
+	if req.Model.Limit > 0 {
+		updates["limit"] = req.Model.Limit
 	}
 	if req.Model.Token != "" && req.Model.Token != maskedToken {
 		updates["token"] = req.Model.Token

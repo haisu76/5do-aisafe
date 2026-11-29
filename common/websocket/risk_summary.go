@@ -107,10 +107,16 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 	}
 
 	rs := &RiskSummary{}
-	for _, it := range asList(root["results"]) {
+	results := asList(root["results"])
+	scanSchemaItems := 0
+	targetSchemaItems := 0
+	for _, it := range results {
 		item := asMap(it)
 		if item == nil {
 			continue
+		}
+		if _, hasTarget := item["target_url"]; hasTarget {
+			targetSchemaItems++
 		}
 		if vulns := asList(item["vulnerabilities"]); len(vulns) > 0 {
 			for _, v := range vulns {
@@ -120,6 +126,12 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 				}
 				rs.bump(firstRiskSeverity(vm["severity"], vm["level"]))
 			}
+			scanSchemaItems++
+			continue
+		}
+		if _, hasVulnField := item["vulnerabilities"]; hasVulnField {
+			// 扫描类结果固定带 vulnerabilities 字段：空数组表示“已扫描、未发现漏洞”
+			scanSchemaItems++
 			continue
 		}
 		if sev := firstRiskSeverity(item["level"], item["severity"]); sev != "" {
@@ -145,7 +157,19 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 	}
 
 	if !rs.Recognized {
-		return nil
+		// 结果是标准扫描结构（results[].vulnerabilities 字段齐全）但没有任何风险等级，
+		// 语义上等价于“扫描完成、未发现问题”，返回全 0 汇总让界面显示“无风险项”。
+		if _, hasResultsKey := root["results"]; hasResultsKey && len(results) == 0 {
+			rs.Recognized = true
+		} else if scanSchemaItems > 0 && scanSchemaItems == len(results) {
+			rs.Recognized = true
+		} else if targetSchemaItems > 0 && targetSchemaItems == len(results) {
+			// results[] 为“每个目标一条”的结构（target_url/status_code），且未出现任何风险等级，
+			// 说明扫描完成但没有命中风险项。
+			rs.Recognized = true
+		} else {
+			return nil
+		}
 	}
 	return rs
 }

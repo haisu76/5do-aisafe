@@ -23,6 +23,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -182,6 +183,84 @@ func isValidSessionID(sessionId string) bool {
 	return matched && len(sessionId) > 0 && len(sessionId) <= 50
 }
 
+// 允许上传的附件扩展名（扫描包 + 报告/数据文件 + 图片），其余类型一律拒绝，
+// 避免 .html/.svg/.exe 等可执行或可脚本文件被同源托管。
+var uploadAllowedExts = map[string]bool{
+	".zip": true, ".tar": true, ".gz": true, ".tgz": true, ".whl": true,
+	".json": true, ".txt": true, ".csv": true, ".yaml": true, ".yml": true, ".md": true, ".log": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".pdf": true,
+}
+
+// uploadMaxFileSize 单个附件大小上限
+const uploadMaxFileSize = 32 << 20 // 32MB
+
+// uploadErrorMessage 把上传过程中的底层错误转换为可读的中文提示。
+func uploadErrorMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "request body too large") || strings.Contains(msg, "http: request body too large") {
+		return fmt.Sprintf("文件大小超过限制（最大 %d MB）", uploadMaxFileSize>>20)
+	}
+	if strings.Contains(msg, "no such file") {
+		return "未找到上传的文件内容，请重新选择文件"
+	}
+	return "获取上传文件失败，请重试"
+}
+
+// rejectTaskRequest 直接返回参数类错误的中文原文，避免被通用错误分类覆盖成“任务执行失败”。
+func rejectTaskRequest(c *gin.Context, msg string) {
+	c.JSON(http.StatusOK, gin.H{
+		"status":  1,
+		"message": msg,
+		"error": gin.H{
+			"code":     "AIG-4001",
+			"category": "param",
+			"summary":  msg,
+		},
+		"data": nil,
+	})
+}
+
+// validateTaskParams 前置校验各评估引擎的必填参数，返回面向用户的中文提示（空串表示通过）。
+func validateTaskParams(req *TaskCreateRequest) string {
+	hasKey := func(key string) bool {
+		v, ok := req.Params[key]
+		if !ok || v == nil {
+			return false
+		}
+		switch val := v.(type) {
+		case string:
+			return strings.TrimSpace(val) != ""
+		case []interface{}:
+			return len(val) > 0
+		default:
+			return true
+		}
+	}
+
+	switch req.Task {
+	case "Agent-Scan":
+		if !hasKey("agent_id") {
+			return "请先选择智能体配置（Agent），或在设置页创建后再发起扫描"
+		}
+	case "Model-Jailbreak", "Model-Redteam-Report":
+		if !hasKey("model_id") {
+			return "请选择需要评估的模型"
+		}
+	case "Mcp-Scan", "Skill-Scan":
+		if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
+			return "请填写目标地址，或上传需要扫描的代码包（zip/tar.gz/tgz/whl）"
+		}
+	case "AI-Infra-Scan":
+		if strings.TrimSpace(req.Content) == "" && len(req.Attachments) == 0 {
+			return "请填写扫描目标（URL/IP/域名），或上传目标清单文件"
+		}
+	}
+	return ""
+}
+
 // validateFileUpload 验证文件上传
 func validateFileUpload(header *multipart.FileHeader) error {
 	// 1. 文件名安全验证
@@ -193,6 +272,17 @@ func validateFileUpload(header *multipart.FileHeader) error {
 	// 防止路径遍历攻击
 	if strings.Contains(originalName, "..") || strings.Contains(originalName, "/") || strings.Contains(originalName, "\\") {
 		return fmt.Errorf("文件名包含非法字符")
+	}
+
+	// 2. 扩展名白名单（.tar.gz 以最后一个扩展名判断）
+	ext := strings.ToLower(filepath.Ext(originalName))
+	if !uploadAllowedExts[ext] {
+		return fmt.Errorf("不支持的文件类型 %s，仅允许压缩包、文本、数据与图片文件", ext)
+	}
+
+	// 3. 大小上限
+	if header.Size > uploadMaxFileSize {
+		return fmt.Errorf("文件大小超过限制（最大 %d MB）", uploadMaxFileSize>>20)
 	}
 	return nil
 }
@@ -273,21 +363,28 @@ func HandleTaskCreate(c *gin.Context, tm *TaskManager) {
 	var req TaskCreateRequest
 	log.Infof("开始创建任务: trace_id=%s, req=%+v", traceID, req)
 	if err := c.ShouldBindJSON(&req); err != nil {
-		failTaskRequest(c, "参数错误: "+err.Error())
+		rejectTaskRequest(c, friendlyBindError(err, "请求参数格式不正确，请检查任务 ID、会话 ID 与任务类型"))
 		return
 	}
 
 	// 验证sessionId格式
 	if !isValidSessionID(req.SessionID) {
 		RecordOp(c, "task_create", req.SessionID, "failed", "无效的会话ID格式")
-		failTaskRequest(c, "无效的会话ID格式")
+		rejectTaskRequest(c, "会话 ID 格式不正确，请刷新页面后重试")
 		return
 	}
 
 	// 任务类型是分发与执行的必要参数，缺失时直接拒绝，避免占用 SSE 与队列
 	if strings.TrimSpace(req.Task) == "" {
 		RecordOp(c, "task_create", req.SessionID, "failed", "缺少任务类型")
-		failTaskRequest(c, "参数错误: 缺少任务类型（taskType）")
+		rejectTaskRequest(c, "参数错误: 缺少任务类型（taskType）")
+		return
+	}
+
+	// 引擎必填参数前置校验：避免把明显不完整的请求下发给 Agent 后再抛内部错误
+	if msg := validateTaskParams(&req); msg != "" {
+		RecordOp(c, "task_create", req.SessionID, "failed", msg)
+		rejectTaskRequest(c, msg)
 		return
 	}
 
@@ -520,7 +617,7 @@ func HandleUploadFile(c *gin.Context, tm *TaskManager) {
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
-			"message": "获取上传文件失败: " + err.Error(),
+			"message": uploadErrorMessage(err),
 			"data":    nil,
 		})
 		return
@@ -610,6 +707,16 @@ func HandleUploadFileChunk(c *gin.Context, tm *TaskManager) {
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "文件名包含非法字符",
+			"data":    nil,
+		})
+		return
+	}
+
+	// 与单文件上传保持一致：扩展名白名单
+	if ext := strings.ToLower(filepath.Ext(filename)); !uploadAllowedExts[ext] {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": fmt.Sprintf("不支持的文件类型 %s，仅允许压缩包、文本、数据与图片文件", ext),
 			"data":    nil,
 		})
 		return
@@ -762,6 +869,24 @@ func HandleMergeFileChunks(c *gin.Context, tm *TaskManager) {
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "文件名包含非法字符",
+			"data":    nil,
+		})
+		return
+	}
+
+	// 与单文件上传保持一致：扩展名白名单 + 总体积上限
+	if ext := strings.ToLower(filepath.Ext(req.Filename)); !uploadAllowedExts[ext] {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": fmt.Sprintf("不支持的文件类型 %s，仅允许压缩包、文本、数据与图片文件", ext),
+			"data":    nil,
+		})
+		return
+	}
+	if req.FileSize > uploadMaxFileSize {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": fmt.Sprintf("文件大小超过限制（最大 %d MB）", uploadMaxFileSize>>20),
 			"data":    nil,
 		})
 		return

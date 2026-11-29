@@ -61,7 +61,8 @@ func (tm *TaskManager) RerunTask(sessionId string, username string, traceID stri
 	if err != nil {
 		return nil, fmt.Errorf("任务不存在")
 	}
-	if !session.Share && session.Username != username {
+	// 只有任务创建者可以再次评估：分享仅授予查看权限，不应允许他人复用目标发起扫描
+	if session.Username != username {
 		return nil, fmt.Errorf("无权限重跑此任务")
 	}
 

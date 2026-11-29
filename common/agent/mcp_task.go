@@ -54,8 +54,10 @@ func (m *McpTask) Execute(ctx context.Context, request TaskRequest, callbacks Ta
 	}
 
 	var params ScanMcpRequest
-	if err := json.Unmarshal(request.Params, &params); err != nil {
-		return err
+	if len(request.Params) > 0 {
+		if err := json.Unmarshal(request.Params, &params); err != nil {
+			return fmt.Errorf("MCP 扫描参数格式不正确，请检查提交的配置：%v", err)
+		}
 	}
 	cleanup := utils.NewTempCleanup()
 	defer cleanup.Close()

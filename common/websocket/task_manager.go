@@ -108,7 +108,8 @@ func (tm *TaskManager) AddTask(req *TaskCreateRequest, traceID string) error {
 		Status:         TaskStatusDoing,
 		AssignedAgent:  "", // 预存时为空
 		CountryIsoCode: req.CountryIsoCode,
-		Share:          true,
+		Share:          false,
+		Source:         "web",
 	}
 
 	err = tm.taskStore.CreateSession(session)
@@ -119,29 +120,13 @@ func (tm *TaskManager) AddTask(req *TaskCreateRequest, traceID string) error {
 
 	log.Infof("任务预存成功: trace_id=%s, sessionId=%s", traceID, req.SessionID)
 
-	// 3. 等待SSE连接建立
-	timeout := 100 * time.Second
-	start := time.Now()
-	for time.Since(start) < timeout {
-		if tm.sseManager.HasConnection(req.SessionID) {
-			break // 连接已建立
-		}
-		time.Sleep(500 * time.Millisecond) // 每50ms检查一次
-	}
-
-	if !tm.sseManager.HasConnection(req.SessionID) {
-		// SSE连接超时，清理预存的任务
-		tm.cleanupFailedTask(req.SessionID, traceID)
-		log.Errorf("SSE连接建立超时: trace_id=%s, sessionId=%s, username=%s, timeout=%v", traceID, req.SessionID, req.Username, timeout)
-		return fmt.Errorf("SSE连接建立超时，请重试，sessionId: %s", req.SessionID)
-	}
-
-	// 4. 存储任务到内存（dispatchTask需要从内存中获取任务）
+	// 3. 直接分发，不再阻塞等待 SSE 连接。
+	//    任务先落库、SSE 只负责订阅增量事件；避免无 SSE 客户端时请求挂起 100s 后任务被静默删除。
 	tm.mu.Lock()
 	tm.tasks[req.SessionID] = req
 	tm.mu.Unlock()
 
-	// 5. 尝试分发任务
+	// 4. 尝试分发任务
 	err = tm.dispatchTask(req.SessionID, traceID)
 	if err != nil {
 		// 分发失败，清理内存和数据库中的预存内容
@@ -180,7 +165,8 @@ func (tm *TaskManager) AddTaskApi(req *TaskCreateRequest) error {
 		Status:         TaskStatusTodo,
 		AssignedAgent:  "", // 预存时为空
 		CountryIsoCode: req.CountryIsoCode,
-		Share:          true,
+		Share:          false,
+		Source:         "api",
 	}
 	err = tm.taskStore.CreateSession(session)
 	if err != nil {
@@ -1243,6 +1229,13 @@ func decorateTaskTitle(title, sourceLabel string) string {
 }
 
 func resolveTaskSource(session *database.Session) (string, string) {
+	// 优先使用建任务时记录的来源，避免按用户名猜测导致网页任务被标记为 [API]
+	switch session.Source {
+	case "web":
+		return "web", ""
+	case "api":
+		return "api", "API"
+	}
 	switch session.Username {
 	case "", PublicUser, "demo-test":
 		return "web", ""

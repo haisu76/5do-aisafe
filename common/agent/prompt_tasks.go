@@ -77,8 +77,10 @@ func (m *ModelRedteamReport) Execute(ctx context.Context, request TaskRequest, c
 		Techniques []string `json:"techniques"`
 	}
 	var param params
-	if err := json.Unmarshal(request.Params, &param); err != nil {
-		return err
+	if len(request.Params) > 0 {
+		if err := json.Unmarshal(request.Params, &param); err != nil {
+			return fmt.Errorf("越狱/红队评估参数格式不正确：%v", err)
+		}
 	}
 	cleanup := utils.NewTempCleanup()
 	defer cleanup.Close()

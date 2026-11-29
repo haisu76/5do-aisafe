@@ -32,6 +32,8 @@ package websocket
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -40,9 +42,59 @@ import (
 	"github.com/Tencent/AI-Infra-Guard/common/agent"
 	"github.com/Tencent/AI-Infra-Guard/pkg/database"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"trpc.group/trpc-go/trpc-go/log"
 )
+
+// bindErrorFieldLabels 把结构体字段名映射为中文提示，避免把 Go 内部结构暴露给前端。
+var bindErrorFieldLabels = map[string]string{
+	"ModelID":     "模型 ID",
+	"Model":       "模型名称",
+	"Token":       "Token",
+	"BaseURL":     "接口地址",
+	"ID":          "消息 ID",
+	"SessionID":   "会话 ID",
+	"Task":        "任务类型",
+	"TaskType":    "任务类型",
+	"Content":     "任务内容",
+	"Timestamp":   "时间戳",
+	"Username":    "账号",
+	"Password":    "口令",
+	"Role":        "角色",
+	"NewPassword": "新口令",
+	"OldPassword": "原口令",
+}
+
+// friendlyBindError 把 JSON/字段校验错误转换为面向用户的中文提示。
+func friendlyBindError(err error, fallback string) string {
+	if err == nil {
+		return fallback
+	}
+	var ve validator.ValidationErrors
+	if errors.As(err, &ve) {
+		labels := make([]string, 0, len(ve))
+		for _, fe := range ve {
+			name := fe.Field()
+			if label, ok := bindErrorFieldLabels[name]; ok {
+				labels = append(labels, label)
+			} else {
+				labels = append(labels, name)
+			}
+		}
+		if len(labels) > 0 {
+			return "参数校验未通过：" + strings.Join(labels, "、") + " 不能为空"
+		}
+	}
+	var se *json.SyntaxError
+	if errors.As(err, &se) || errors.Is(err, io.EOF) || strings.Contains(err.Error(), "unexpected end of JSON input") {
+		return "请求体不是合法的 JSON 格式"
+	}
+	if strings.Contains(err.Error(), "http: request body too large") {
+		return "请求体超过大小限制"
+	}
+	return fallback
+}
 
 // ModelParams represents model configuration parameters
 type ModelParams struct {

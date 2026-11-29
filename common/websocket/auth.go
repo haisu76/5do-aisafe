@@ -429,11 +429,14 @@ func authMiddleware(cfg *authConfig) gin.HandlerFunc {
 }
 
 func setSessionCookie(c *gin.Context, cfg *authConfig, user, passVer string) {
+	// HTTPS 部署时给会话 Cookie 加 Secure；纯 HTTP 内网部署保持兼容
+	secure := c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     authCookieName,
 		Value:    cfg.issueToken(user, passVer),
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(cfg.TTL.Seconds()),
 	})

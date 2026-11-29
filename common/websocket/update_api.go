@@ -20,6 +20,7 @@
 package websocket
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -45,6 +46,9 @@ const (
 
 	// dataDirsDefault lists the sub-directories inside data/ that are synced by default.
 	dataDirsDefault = "fingerprints,vuln,vuln_en,mcp,eval,agents"
+
+	// dataUpdateTimeout 单次数据同步（git clone + 拷贝）的最长耗时
+	dataUpdateTimeout = 180 * time.Second
 )
 
 // refPattern allows only safe git ref characters: alphanumerics, dots, hyphens, underscores, forward slashes.
@@ -233,6 +237,7 @@ func runDataUpdate(ref, dirs string) {
 	}
 
 	// git clone --depth 1 --branch main <repo> <tmpDir>
+	// 带超时：网络不可达时 git 会一直挂起，导致同步状态长期停留在 running。
 	setStatus(fmt.Sprintf("git clone --depth 1 --branch %s …", ref), 0)
 	cloneArgs := []string{
 		"clone", "--depth", "1",
@@ -240,10 +245,16 @@ func runDataUpdate(ref, dirs string) {
 		defaultGitHubRepo,
 		tmpDir,
 	}
-	cloneCmd := exec.Command("git", cloneArgs...) // #nosec G204 — ref is a validated constant
+	ctx, cancel := context.WithTimeout(context.Background(), dataUpdateTimeout)
+	defer cancel()
+	cloneCmd := exec.CommandContext(ctx, "git", cloneArgs...) // #nosec G204 — ref is a validated constant
 	cloneCmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	if out, err := cloneCmd.CombinedOutput(); err != nil {
-		finish(false, fmt.Sprintf("git clone failed: %v\n%s", err, strings.TrimSpace(string(out))), 0)
+	if _, err := cloneCmd.CombinedOutput(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			finish(false, fmt.Sprintf("数据同步超时（超过 %d 秒），请检查服务器出网/代理配置后重试", int(dataUpdateTimeout.Seconds())), 0)
+			return
+		}
+		finish(false, fmt.Sprintf("数据同步失败：无法拉取仓库（%v）", err), 0)
 		return
 	}
 

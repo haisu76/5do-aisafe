@@ -623,6 +623,16 @@ target count:%s
 	// before computing the final score and generating the report.
 	analysisWg.Wait()
 
+	// 未产生任何扫描结果说明目标不可达/无法解析：显式判失败，避免以“满分 + 空结果”呈现为成功。
+	if len(scanResults) == 0 {
+		msg := "未扫描到任何目标：请确认目标地址格式正确、网络可达、端口已开放"
+		if request.Language == "en" {
+			msg = "No target was scanned: please check the target format, network reachability and open ports"
+		}
+		callbacks.StepStatusUpdateCallback(step02, statusId02, AgentStatusFailed, texts.execError, msg)
+		return fmt.Errorf("%s", msg)
+	}
+
 	// 计算安全评分
 	advies := make([]vulstruct.Info, 0)
 	for _, item := range scanResults {

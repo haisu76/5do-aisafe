@@ -55,6 +55,9 @@ func RunWebServer(options *version.Options) {
 	// 5Do: 登录鉴权（口令保护）。必须在任何路由注册之前注册，才能覆盖全部 handler 与 NoRoute。
 	authCfg := loadAuthConfig()
 	registerAuthRoutes(r, authCfg)
+	// 统一安全响应头 + 请求体上限（防止超大 payload 长时间占用连接）
+	r.Use(securityHeadersMiddleware())
+	r.Use(requestBodyLimitMiddleware(8 << 20))
 	r.Use(authMiddleware(authCfg))
 	registerPasswordRoutes(r, authCfg) // 需在中间件之后：改口令必须已登录
 
@@ -150,6 +153,15 @@ func RunWebServer(options *version.Options) {
 				context.String(403, "Forbidden")
 				return
 			}
+			// 禁止浏览器按内容嗅探；非图片附件强制下载，避免同源执行脚本
+			context.Header("X-Content-Type-Options", "nosniff")
+			ext := strings.ToLower(filepath.Ext(path))
+			switch ext {
+			case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+				// 图片可内联展示（扫描截图等）
+			default:
+				context.Header("Content-Disposition", "attachment")
+			}
 			context.File(filepath.Join("uploads", path))
 		})
 		// 1. 知识库模块
@@ -159,20 +171,20 @@ func RunWebServer(options *version.Options) {
 			// AI应用指纹
 			fingerprints := knowledge.Group("/fingerprints")
 			{
-				// 管理功能
+				// 管理功能（写操作仅管理员：共享知识库对所有账号的扫描结论生效）
 				fingerprints.GET("", HandleListFingerprints)
-				fingerprints.POST("", HandleCreateFingerprint)
-				fingerprints.PUT("/:name", HandleEditFingerprint)
-				fingerprints.DELETE("", HandleDeleteFingerprint)
+				fingerprints.POST("", requireAdmin(), HandleCreateFingerprint)
+				fingerprints.PUT("/:name", requireAdmin(), HandleEditFingerprint)
+				fingerprints.DELETE("", requireAdmin(), HandleDeleteFingerprint)
 			}
 			// 漏洞库
 			vulnerabilities := knowledge.Group("/vulnerabilities")
 			{
 				// 管理功能
 				vulnerabilities.GET("", HandleListVulnerabilities())
-				vulnerabilities.POST("", HandleCreateVulnerability())
-				vulnerabilities.PUT("/:cve", HandleEditVulnerability)
-				vulnerabilities.DELETE("", HandleBatchDeleteVulnerabilities)
+				vulnerabilities.POST("", requireAdmin(), HandleCreateVulnerability())
+				vulnerabilities.PUT("/:cve", requireAdmin(), HandleEditVulnerability)
+				vulnerabilities.DELETE("", requireAdmin(), HandleBatchDeleteVulnerabilities)
 			}
 			// 评测集
 			evaluations := knowledge.Group("/evaluations")
@@ -180,26 +192,26 @@ func RunWebServer(options *version.Options) {
 				// 管理功能
 				evaluations.GET("/:name", HandleGetEvaluationDetail)
 				evaluations.GET("", HandleListEvaluations)
-				evaluations.POST("", HandleCreateEvaluation)
-				evaluations.PUT("/:name", HandleEditEvaluation)
-				evaluations.DELETE("", HandleDeleteEvaluation)
+				evaluations.POST("", requireAdmin(), HandleCreateEvaluation)
+				evaluations.PUT("/:name", requireAdmin(), HandleEditEvaluation)
+				evaluations.DELETE("", requireAdmin(), HandleDeleteEvaluation)
 			}
 			// MCP
 			mcp := knowledge.Group("/mcp")
 			{
 				mcp.GET("names", GetMcpPluginList)
 				mcp.GET("", HandleList(MCPROOT, McpLoadFile))
-				mcp.POST("", HandleCreate(mcpReadAndSave))
-				mcp.PUT("/:id", HandleEdit(mcpUpdateFunc))
-				mcp.DELETE("/:id", HandleDelete(mcpDeleteFunc))
+				mcp.POST("", requireAdmin(), HandleCreate(mcpReadAndSave))
+				mcp.PUT("/:id", requireAdmin(), HandleEdit(mcpUpdateFunc))
+				mcp.DELETE("/:id", requireAdmin(), HandleDelete(mcpDeleteFunc))
 			}
 			// Prompt Collections
 			collections := knowledge.Group("/prompt_collections")
 			{
 				collections.GET("", HandleList(PromptCollectionsRoot, promptCollectionLoadFile))
-				collections.POST("", HandleCreate(promptCollectionReadAndSave))
-				collections.PUT("/:id", HandleEdit(promptCollectionUpdateFunc))
-				collections.DELETE("", HandleDelete(promptCollectionDeleteFunc))
+				collections.POST("", requireAdmin(), HandleCreate(promptCollectionReadAndSave))
+				collections.PUT("/:id", requireAdmin(), HandleEdit(promptCollectionUpdateFunc))
+				collections.DELETE("", requireAdmin(), HandleDelete(promptCollectionDeleteFunc))
 			}
 			agentConfigs := knowledge.Group("/agent")
 			{
@@ -356,7 +368,7 @@ func RunWebServer(options *version.Options) {
 		system := v1.Group("/system")
 		system.Use(setupIdentityMiddleware())
 		{
-			system.POST("/update-data", HandleTriggerDataUpdate)
+			system.POST("/update-data", requireAdmin(), HandleTriggerDataUpdate)
 			system.GET("/update-data", HandleGetUpdateStatus)
 			system.GET("/version", HandleVersionCheck)
 		}
@@ -412,6 +424,51 @@ func serveStaticFallback(c *gin.Context) {
 	}
 	c.Header("Content-Type", mimeType)
 	c.Data(http.StatusOK, mimeType, assetData)
+}
+
+// securityHeadersMiddleware 统一补齐基础安全响应头，降低点击劫持与 MIME 嗅探风险。
+func securityHeadersMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		h := c.Writer.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Content-Security-Policy", "frame-ancestors 'self'")
+		if c.Request.TLS != nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		c.Next()
+	}
+}
+
+// requestBodyLimitMiddleware 限制请求体大小，避免超大 JSON 长时间占用连接与内存。
+// 上传类接口单独放宽到 64MB（单文件另有 32MB 上限），其余接口 8MB。
+func requestBodyLimitMiddleware(maxBytes int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limit := maxBytes
+		if strings.Contains(c.Request.URL.Path, "uploadFile") || strings.Contains(c.Request.URL.Path, "Chunks") {
+			limit = 64 << 20
+		}
+		if c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+		}
+		c.Next()
+	}
+}
+
+// requireAdmin 仅允许管理员执行（用于共享知识库、系统数据同步等会影响到全体账号的写操作）。
+func requireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, role := currentUser(c); role != authRoleAdmin {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"status":  1,
+				"message": "需要管理员权限",
+				"data":    nil,
+			})
+			return
+		}
+		c.Next()
+	}
 }
 
 // 配置身份认证中间件

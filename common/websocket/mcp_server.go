@@ -36,16 +36,17 @@ func GetMcpPluginList(c *gin.Context) {
 		ret = append(ret, name)
 	}
 	if err != nil {
-		c.JSON(500, gin.H{
-			"code": 1,
-			"msg":  err.Error(),
-			"data": nil,
+		c.JSON(200, gin.H{
+			"status":  1,
+			"message": "获取插件列表失败: " + err.Error(),
+			"data":    nil,
 		})
 		return
 	}
+	// 统一响应封装，避免与其他接口的 status/message/data 约定不一致
 	c.JSON(200, gin.H{
-		"code": 0,
-		"msg":  "",
-		"data": ret,
+		"status":  0,
+		"message": "ok",
+		"data":    ret,
 	})
 }

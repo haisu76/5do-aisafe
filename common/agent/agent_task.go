@@ -69,22 +69,24 @@ func (m *AgentTask) Execute(ctx context.Context, request TaskRequest, callbacks 
 	}
 
 	var params AgentScanParams
-	if err := json.Unmarshal(request.Params, &params); err != nil {
-		return err
+	if len(request.Params) > 0 {
+		if err := json.Unmarshal(request.Params, &params); err != nil {
+			return fmt.Errorf("Agent 扫描参数格式不正确：%v", err)
+		}
 	}
 
 	// Validate required fields
 	if params.AgentData == "" {
-		return errors.New("agent_data is required")
+		return errors.New("缺少智能体配置：请先在设置页创建并选择智能体")
 	}
 	if params.EvalModel.Model == "" {
-		return errors.New("eval_model.model is required")
+		return errors.New("缺少研判模型：请选择用于结果判定的模型")
 	}
 	if params.EvalModel.ApiKey == "" {
-		return errors.New("eval_model.token is required")
+		return errors.New("研判模型缺少 Token：请在模型配置中补充")
 	}
 	if params.EvalModel.BaseUrl == "" {
-		return errors.New("eval_model.base_url is required")
+		return errors.New("研判模型缺少接口地址：请在模型配置中补充")
 	}
 
 	// Set default max_concurrent
