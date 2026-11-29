@@ -570,7 +570,7 @@ func registerPasswordRoutes(r *gin.Engine, cfg *authConfig) {
 func renderLoginPage(user, next, errMsg string) string {
 	errBlock := ""
 	if errMsg != "" {
-		errBlock = `<div class="err">` + html.EscapeString(errMsg) + `</div>`
+		errBlock = `<div class="err" role="alert">` + html.EscapeString(errMsg) + `</div>`
 	}
 	return fmt.Sprintf(loginPageTpl, errBlock, html.EscapeString(next), html.EscapeString(strings.TrimSpace(user)))
 }
@@ -580,77 +580,145 @@ const loginPageTpl = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>登录 · 5Do AI安全综合评估平台</title>
 <style>
 *{box-sizing:border-box}
 html,body{height:100%%}
-body{margin:0;display:grid;place-items:center;padding:24px;
-background:radial-gradient(1100px 520px at 12%% -12%%,#FFFFFF 0%%,rgba(255,255,255,0) 62%%),
-radial-gradient(900px 420px at 96%% 0%%,#F7F7F2 0%%,rgba(247,247,242,0) 55%%),#F3F3EE;
-color:#15181A;font-family:"HarmonyOS Sans SC","MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
-.shell{width:100%%;max-width:920px;display:grid;grid-template-columns:minmax(0,1fr) 392px;
-background:#fff;border:1px solid #E1E1D9;border-radius:12px;overflow:hidden;
-box-shadow:0 18px 48px -24px rgba(21,24,26,.28),0 2px 6px rgba(21,24,26,.05)}
-.side{padding:38px 34px;display:flex;flex-direction:column;gap:26px;position:relative;overflow:hidden;
-background:linear-gradient(180deg,#0F3D38 0%%,#13403A 58%%,#0C332F 100%%);color:#fff}
-.side::after{content:"";position:absolute;right:-90px;bottom:-110px;width:300px;height:300px;border-radius:50%%;
-background:radial-gradient(circle at 50%% 50%%,rgba(255,255,255,.15),rgba(255,255,255,0) 65%%)}
+body{margin:0;min-height:100%%;display:grid;place-items:center;padding:28px 20px;position:relative;overflow-x:hidden;
+color:#E7F1EC;font-family:"HarmonyOS Sans SC","MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;
+background:
+radial-gradient(900px 620px at 8%% -10%%,rgba(45,160,128,.22),rgba(7,11,10,0) 62%%),
+radial-gradient(760px 520px at 102%% 108%%,rgba(38,110,150,.20),rgba(7,11,10,0) 60%%),
+#070B0A}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+background-image:linear-gradient(rgba(126,196,175,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(126,196,175,.055) 1px,transparent 1px);
+background-size:44px 44px;
+-webkit-mask-image:radial-gradient(1100px 680px at 50%% 42%%,#000 28%%,transparent 78%%);
+mask-image:radial-gradient(1100px 680px at 50%% 42%%,#000 28%%,transparent 78%%)}
+.shell{position:relative;width:100%%;max-width:1000px;display:grid;grid-template-columns:minmax(0,1.06fr) 424px;
+border:1px solid rgba(126,196,175,.16);border-radius:16px;overflow:hidden;background:rgba(11,18,17,.84);
+box-shadow:0 42px 96px -44px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.02) inset}
+.shell::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;z-index:3;
+background:linear-gradient(90deg,transparent,rgba(94,231,190,.75),transparent);
+animation:beam 6s linear infinite}
+.side{position:relative;padding:42px 40px 32px;display:flex;flex-direction:column;gap:22px;overflow:hidden;
+border-right:1px solid rgba(126,196,175,.12);
+background:linear-gradient(158deg,rgba(18,50,44,.9) 0%%,rgba(9,20,18,.92) 55%%,rgba(6,13,12,.96) 100%%)}
+.side::before{content:"";position:absolute;width:460px;height:460px;right:-170px;top:-150px;border-radius:50%%;
+background:radial-gradient(circle,rgba(74,214,170,.20),rgba(74,214,170,0) 62%%)}
+.side::after{content:"";position:absolute;inset:0;pointer-events:none;
+background-image:radial-gradient(rgba(140,230,205,.16) 1px,transparent 1px);background-size:22px 22px;
+opacity:.35;
+-webkit-mask-image:linear-gradient(120deg,transparent 42%%,#000 100%%);
+mask-image:linear-gradient(120deg,transparent 42%%,#000 100%%)}
 .brand{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
-.mark{width:30px;height:30px;display:grid;place-items:center}
-.brand b{font-size:15px;font-weight:650;letter-spacing:-.01em}
-.brand em{font-style:normal;color:#BFE0D4}
-.side h1{margin:0;font-family:"Source Han Serif SC","Songti SC",Georgia,serif;font-size:29px;font-weight:600;
-line-height:1.3;letter-spacing:.01em;position:relative;z-index:1}
-.side p{margin:-14px 0 0;font-size:13px;line-height:1.75;color:rgba(255,255,255,.68);position:relative;z-index:1}
-.pts{margin:auto 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:11px;
-font-size:12.5px;color:rgba(255,255,255,.8);position:relative;z-index:1}
-.pts li{display:flex;align-items:center;gap:9px}
-.pts i{width:5px;height:5px;border-radius:50%%;background:#7FC3A8;flex-shrink:0}
-.meta{font:11px/1.6 "Cascadia Mono",Consolas,monospace;color:rgba(255,255,255,.38);
-border-top:1px solid rgba(255,255,255,.12);padding-top:14px;position:relative;z-index:1}
-.form{padding:40px 36px 32px;display:flex;flex-direction:column}
-.form h2{margin:0;font-family:"Source Han Serif SC","Songti SC",Georgia,serif;font-size:21px;font-weight:600}
-.form .sub{margin:7px 0 0;font-size:12.5px;color:#838A8E}
-.err{margin-top:16px;padding:10px 12px;border-radius:8px;background:#FCF6F5;border:1px solid #EBD6D2;
-border-left:3px solid #B0352A;color:#8E2D24;font-size:12.5px}
-label{display:block;font-size:12.5px;font-weight:550;color:#474D51;margin:18px 0 6px}
-input{width:100%%;height:38px;padding:0 11px;border:1px solid #E1E1D9;border-radius:5px;background:#fff;
-font:inherit;font-size:13.5px;outline:none;transition:border-color .14s,box-shadow .14s}
-input:focus{border-color:#0F3D38;box-shadow:0 0 0 3px rgba(15,61,56,.09)}
-button{width:100%%;height:40px;margin-top:24px;border:0;border-radius:5px;cursor:pointer;background:#0F3D38;
-color:#fff;font:550 14px/1 inherit;letter-spacing:.06em;box-shadow:0 1px 2px rgba(15,61,56,.28);
-transition:background .14s}
-button:hover{background:#1A544C}
-.foot{margin-top:22px;padding-top:14px;border-top:1px solid #EDEEE7;display:flex;justify-content:space-between;
-font:11px/1.6 "Cascadia Mono",Consolas,monospace;color:#A8ADB0}
-@media (max-width:760px){.shell{grid-template-columns:minmax(0,1fr)}.side{padding:26px 24px}
-.side h1{font-size:23px}.pts,.meta{display:none}.form{padding:26px 24px}}
+.mark{width:30px;height:30px;display:grid;place-items:center;filter:drop-shadow(0 0 10px rgba(120,232,196,.35))}
+.brand b{font-size:15px;font-weight:650;letter-spacing:-.01em;color:#F2FAF6}
+.brand em{font-style:normal;color:#7FE0BD}
+.brand .tag{margin-left:2px;font:10px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.16em;
+color:rgba(160,235,210,.7);border:1px solid rgba(126,196,175,.28);border-radius:3px;padding:4px 6px}
+.kicker{position:relative;z-index:1;font:10.5px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.3em;
+color:rgba(126,224,192,.72)}
+.side h1{margin:0;position:relative;z-index:1;
+font-family:"Source Han Serif SC","Songti SC",Georgia,serif;font-size:30px;font-weight:600;line-height:1.28;letter-spacing:.01em;
+background:linear-gradient(180deg,#F4FBF7 20%%,#A7D9C6 100%%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.side .desc{margin:-8px 0 0;position:relative;z-index:1;font-size:12.5px;line-height:1.8;color:rgba(214,235,226,.66);max-width:34em}
+.status{display:flex;gap:8px;flex-wrap:wrap;position:relative;z-index:1}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;
+font:11px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.06em;color:rgba(190,235,216,.86);
+background:rgba(24,60,52,.55);border:1px solid rgba(126,196,175,.2)}
+.chip i{width:6px;height:6px;border-radius:50%%;background:#57E0A9;box-shadow:0 0 0 3px rgba(87,224,169,.16);
+animation:pulse 2.4s ease-in-out infinite}
+.pts{margin:auto 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px;
+font-size:12.5px;color:rgba(214,235,226,.78);position:relative;z-index:1}
+.pts li{display:flex;gap:9px;align-items:flex-start}
+.pts li::before{content:">";font-family:"Cascadia Mono",Consolas,monospace;color:#5FD3AC;font-size:11px;line-height:1.7}
+.meta{position:relative;z-index:1;padding-top:14px;border-top:1px solid rgba(126,196,175,.14);
+font:11px/1.7 "Cascadia Mono",Consolas,monospace;color:rgba(190,220,208,.42);letter-spacing:.02em}
+.form{position:relative;z-index:1;padding:42px 38px 30px;display:flex;flex-direction:column;
+background:linear-gradient(180deg,rgba(13,21,19,.92),rgba(9,15,14,.96))}
+.form h2{margin:0;font-size:19px;font-weight:600;letter-spacing:.01em;color:#F2FAF6}
+.form .sub{margin:7px 0 0;font-size:12px;color:rgba(180,205,195,.62)}
+.err{margin-top:16px;padding:10px 12px;border-radius:6px;font-size:12.5px;
+background:rgba(150,40,36,.18);border:1px solid rgba(214,96,84,.34);border-left:3px solid #E0665A;color:#FFD8D2}
+.field{margin-top:18px}
+label{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:7px;
+font-size:12.5px;font-weight:550;color:#A9BDB6}
+label .k{font:10px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.18em;color:rgba(140,190,172,.55)}
+input{width:100%%;height:42px;padding:0 12px;border-radius:6px;font:inherit;font-size:13.5px;color:#EEF8F3;
+background:rgba(4,10,9,.72);border:1px solid rgba(126,196,175,.18);
+transition:border-color .16s,box-shadow .16s,background .16s}
+input::placeholder{color:rgba(150,178,168,.45)}
+input:hover{border-color:rgba(126,196,175,.3)}
+input:focus{outline:none;border-color:#4FD1A5;background:rgba(6,15,13,.9);
+box-shadow:0 0 0 4px rgba(79,209,165,.14),0 0 24px -8px rgba(79,209,165,.45)}
+input:focus-visible{outline:2px solid #4FD1A5;outline-offset:1px}
+button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%%;height:44px;margin-top:26px;
+border:0;border-radius:6px;cursor:pointer;color:#04120E;font:600 14px/1 inherit;letter-spacing:.1em;
+background:linear-gradient(180deg,#7FE7C2 0%%,#43C79A 100%%);
+box-shadow:0 10px 26px -14px rgba(79,209,165,.9),0 0 0 1px rgba(255,255,255,.16) inset;
+transition:transform .14s,box-shadow .16s,filter .16s}
+button .arr{font-family:"Cascadia Mono",Consolas,monospace;transition:transform .16s}
+button:hover{filter:brightness(1.05);box-shadow:0 14px 30px -14px rgba(79,209,165,1),0 0 0 1px rgba(255,255,255,.2) inset}
+button:hover .arr{transform:translateX(3px)}
+button:active{transform:translateY(1px)}
+button:focus-visible{outline:2px solid #A9F5D8;outline-offset:3px}
+.foot{margin-top:22px;padding-top:14px;border-top:1px solid rgba(126,196,175,.12);display:flex;justify-content:space-between;
+font:11px/1.6 "Cascadia Mono",Consolas,monospace;color:rgba(180,205,195,.4)}
+@keyframes beam{0%%{opacity:0;transform:translateX(-60%%)}18%%{opacity:1}50%%{opacity:.7;transform:translateX(60%%)}100%%{opacity:0;transform:translateX(60%%)}}
+@keyframes pulse{0%%,100%%{opacity:1}50%%{opacity:.35}}
+@media (max-width:860px){
+.shell{grid-template-columns:minmax(0,1fr);max-width:460px}
+.side{padding:30px 26px 22px;border-right:0;border-bottom:1px solid rgba(126,196,175,.12)}
+.side h1{font-size:24px}
+.pts{display:none}
+.meta{display:none}
+.form{padding:28px 26px 24px}
+}
+@media (prefers-reduced-motion:reduce){
+.shell::before,.chip i{animation:none}
+button,.arr{transition:none}
+}
 </style>
 </head>
 <body>
 <div class="shell">
   <section class="side">
-    <div class="brand"><span class="mark"><svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><path fill-rule="evenodd" fill="#E6EFEA" d="M15 11H30A21 21 0 0 1 30 53H15Z M45 32L36.02 44.36L21.48 39.64L21.48 24.36L36.02 19.64Z"/></svg></span><b>5<em>Do</em></b></div>
+    <div class="brand">
+      <span class="mark"><svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><path fill-rule="evenodd" fill="#E6EFEA" d="M15 11H30A21 21 0 0 1 30 53H15Z M45 32L36.02 44.36L21.48 39.64L21.48 24.36L36.02 19.64Z"/></svg></span>
+      <b>5<em>Do</em></b>
+      <span class="tag">AISAFE</span>
+    </div>
+    <div class="kicker">SECURITY ASSESSMENT CONSOLE</div>
     <h1>AI安全<br>综合评估平台</h1>
-    <p>面向大模型应用与基础设施的自动化风险评估，覆盖任务编排、证据留存与报告归档。</p>
+    <p class="desc">面向大模型应用与基础设施的自动化风险评估，覆盖任务编排、证据留存与报告归档。</p>
+    <div class="status">
+      <span class="chip"><i></i>系统在线</span>
+      <span class="chip">任务 · 存档 · 可复跑</span>
+    </div>
     <ul class="pts">
-      <li><i></i>多账号登录，操作身份贯穿任务与审计</li>
-      <li><i></i>评估任务默认存档，结果可回看、可复跑</li>
-      <li><i></i>报告按任务归档，支持随时导出</li>
+      <li>多账号登录，操作身份贯穿任务与审计</li>
+      <li>评估任务默认存档，结果可回看、可复跑</li>
+      <li>报告按任务归档，支持随时导出</li>
     </ul>
-    <div class="meta">5Do @ Usst &amp; Zhuque Lab</div>
+    <div class="meta">5Do @ Usst &amp; Zhuque Lab<br>ACCESS RESTRICTED · 授权人员专用</div>
   </section>
-  <form class="form" method="post" action="/login">
+  <form class="form" method="post" action="/login" aria-label="账号登录">
     <h2>账号登录</h2>
     <p class="sub">请输入账号与口令后进入控制台</p>
     %s
     <input type="hidden" name="next" value="%s">
-    <label for="username">账号</label>
-    <input id="username" name="username" autocomplete="username" value="%s" placeholder="请输入账号" required autofocus>
-    <label for="password">口令</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入口令" required>
-    <button type="submit">登 录</button>
+    <div class="field">
+      <label for="username">账号<span class="k">ACCESS ID</span></label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" value="%s" placeholder="请输入账号" required autofocus>
+    </div>
+    <div class="field">
+      <label for="password">口令<span class="k">PASSPHRASE</span></label>
+      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入口令" required>
+    </div>
+    <button type="submit">登 录<span class="arr">→</span></button>
     <div class="foot"><span>授权人员专用</span><span>v4.6.12</span></div>
   </form>
 </div>
