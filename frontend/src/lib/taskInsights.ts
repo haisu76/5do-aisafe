@@ -273,6 +273,8 @@ export interface ModelOption {
   modelId: string;
   name: string;
   baseUrl: string;
+  /** 模型分类：usage=使用模型、target=待测模型 */
+  category: string;
 }
 
 export async function fetchModels(): Promise<ModelOption[]> {
@@ -284,6 +286,7 @@ export async function fetchModels(): Promise<ModelOption[]> {
       modelId: m?.model_id,
       name: m?.model?.model || m?.model_id,
       baseUrl: m?.model?.base_url || '',
+      category: m?.model?.category || m?.category || 'usage',
     }));
   } catch {
     return [];

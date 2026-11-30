@@ -41,6 +41,8 @@ type ModelInfo struct {
 	BaseURL string `json:"base_url" binding:"required"`
 	Limit   int    `json:"limit"`
 	Note    string `json:"note"`
+	// Category 模型分类：usage=使用模型，target=待测模型；创建时留空默认 usage
+	Category string `json:"category"`
 	// ExtraHeaders 随每个模型请求发送，例如 OpenRouter 的 X-Title
 	ExtraHeaders map[string]string `json:"extra_headers,omitempty"`
 	// ExtraBody 合并进请求体，键支持点号路径（如 provider.order）
@@ -61,6 +63,8 @@ type UpdateModelInfo struct {
 	BaseURL string `json:"base_url"`
 	Limit   int    `json:"limit"`
 	Note    string `json:"note"`
+	// Category 模型分类：usage=使用模型，target=待测模型；留空表示不修改
+	Category string `json:"category"`
 	// NoteClear 显式清空备注（局部更新下空字符串会被忽略，用它区分「没传」与「清空」）
 	NoteClear bool `json:"note_clear,omitempty"`
 
@@ -151,6 +155,7 @@ func HandleGetModelList(c *gin.Context, mm *ModelManager) {
 		item := map[string]interface{}{
 			"model_id":   model.ModelID,
 			"is_default": model.IsDefault,
+			"category":   categoryOrDefault(model.Category),
 			// 内置（db/model.yaml）模型没有落库时间，前端据此隐藏「设为默认」
 			"created_at": model.CreatedAt,
 			"model": map[string]interface{}{
@@ -159,6 +164,7 @@ func HandleGetModelList(c *gin.Context, mm *ModelManager) {
 				"token":    maskToken(model.Token),
 				"base_url": model.BaseURL,
 				"note":     model.Note,
+				"category": categoryOrDefault(model.Category),
 				"limit":    model.Limit,
 				// 同样只暴露键名，避免把密钥类请求头回传给前端
 				"extra_headers": maskValues(model.ExtraHeaders),
@@ -234,6 +240,7 @@ func HandleGetModelDetail(c *gin.Context, mm *ModelManager) {
 			"token":    maskToken(model.Token),
 			"base_url": model.BaseURL,
 			"note":     model.Note,
+			"category": categoryOrDefault(model.Category),
 			"limit":    model.Limit,
 			// 同样只暴露键名，避免把密钥类请求头回传给前端
 			"extra_headers": maskValues(model.ExtraHeaders),
@@ -241,6 +248,7 @@ func HandleGetModelDetail(c *gin.Context, mm *ModelManager) {
 		},
 		"default":    model.Default,
 		"is_default": model.IsDefault,
+		"category":   categoryOrDefault(model.Category),
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -251,6 +259,25 @@ func HandleGetModelDetail(c *gin.Context, mm *ModelManager) {
 }
 
 // HandleCreateModel 创建模型接口
+// categoryOrDefault 返回对外展示的分类，空值按 usage（内置 yaml 模型没有落库分类）。
+func categoryOrDefault(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), "target") {
+		return "target"
+	}
+	return "usage"
+}
+
+// normalizeCategory 校验并归一化模型分类；空值按 usage 处理。
+func normalizeCategory(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "usage":
+		return "usage", true
+	case "target":
+		return "target", true
+	}
+	return "", false
+}
+
 func HandleCreateModel(c *gin.Context, mm *ModelManager) {
 	traceID := getTraceID(c)
 	username := c.GetString("username")
@@ -283,6 +310,16 @@ func HandleCreateModel(c *gin.Context, mm *ModelManager) {
 		c.JSON(http.StatusOK, gin.H{
 			"status":  1,
 			"message": "模型名称不能为空",
+			"data":    nil,
+		})
+		return
+	}
+
+	category, ok := normalizeCategory(req.Model.Category)
+	if !ok {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": "模型分类只能是 usage（使用模型）或 target（待测模型）",
 			"data":    nil,
 		})
 		return
@@ -365,6 +402,7 @@ func HandleCreateModel(c *gin.Context, mm *ModelManager) {
 		Token:     req.Model.Token,
 		BaseURL:   req.Model.BaseURL,
 		Note:      req.Model.Note,
+		Category:  category,
 		Limit:     req.Model.Limit,
 
 		ExtraHeaders: req.Model.ExtraHeaders,
@@ -515,6 +553,22 @@ func HandleUpdateModel(c *gin.Context, mm *ModelManager) {
 		updates["note"] = ""
 	} else if req.Model.Note != "" {
 		updates["note"] = req.Model.Note
+	}
+	if strings.TrimSpace(req.Model.Category) != "" {
+		category, ok := normalizeCategory(req.Model.Category)
+		if !ok {
+			c.JSON(http.StatusOK, gin.H{
+				"status":  1,
+				"message": "模型分类只能是 usage（使用模型）或 target（待测模型）",
+				"data":    nil,
+			})
+			return
+		}
+		updates["category"] = category
+		if category == "target" {
+			// 待测模型是被评估对象，不能充当研判默认模型：自动取消默认标记
+			updates["is_default"] = false
+		}
 	}
 	if req.Model.Limit > 0 {
 		updates["limit"] = req.Model.Limit
@@ -723,6 +777,15 @@ func HandleSetDefaultModel(c *gin.Context, mm *ModelManager) {
 	}
 
 	log.Infof("用户请求设置默认模型: trace_id=%s, modelID=%s, username=%s", traceID, modelID, username)
+
+	if picked, err := mm.modelStore.GetModel(modelID); err == nil && picked.Category == "target" {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  1,
+			"message": "待测模型是被评估对象，不能设为研判默认模型；请先在模型列表把它改为「使用模型」",
+			"data":    nil,
+		})
+		return
+	}
 
 	if err := mm.modelStore.SetDefaultModel(username, modelID, isAdminRequest(c)); err != nil {
 		log.Errorf("设置默认模型失败: trace_id=%s, modelID=%s, username=%s, error=%v", traceID, modelID, username, err)

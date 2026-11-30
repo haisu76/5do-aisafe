@@ -37,6 +37,7 @@ const ModelManagementSettings: React.FC = () => {
       token: '',
       base_url: '',
       note: '',
+      category: 'usage',
       limit: 10 as number | string,
     },
   });
@@ -211,6 +212,7 @@ const ModelManagementSettings: React.FC = () => {
         token: '',
         base_url: '',
         note: '',
+        category: 'usage',
         limit: 10,
       },
     });
@@ -258,6 +260,7 @@ const ModelManagementSettings: React.FC = () => {
         token: model.model?.token || '',
         base_url: model.model?.base_url || '',
         note: model.model?.note || '',
+        category: model.model?.category || model.category || 'usage',
         limit: model.model?.limit || 10,
       },
     });
@@ -514,6 +517,16 @@ const ModelManagementSettings: React.FC = () => {
                                 {t('modelManagement.defaultBadge')}
                               </span>
                             )}
+                            <span
+                              className={`ml-2 text-xs px-2 py-0.5 rounded border ${
+                                (model.model?.category || model.category) === 'target'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                              title="使用模型用于研判/评测；待测模型是被评估对象"
+                            >
+                              {(model.model?.category || model.category) === 'target' ? '待测模型' : '使用模型'}
+                            </span>
                           </div>
                           <p className="text-xs text-gray-500 mt-1">
                             {model.model?.base_url || t('modelManagement.noBaseUrl')}
@@ -547,6 +560,26 @@ const ModelManagementSettings: React.FC = () => {
                                 {t('modelManagement.setAsDefault')}
                               </Button>
                             )}
+                            <select
+                              className="text-xs border border-gray-200 rounded px-1 py-1 text-gray-600 bg-white"
+                              title="切换模型分类"
+                              value={(model.model?.category || model.category) === 'target' ? 'target' : 'usage'}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={async (e) => {
+                                e.stopPropagation();
+                                const cat = e.target.value;
+                                try {
+                                  await modelApi.updateModel(model.model_id, { model: { category: cat } } as any);
+                                  toast.success(cat === 'target' ? '已标记为待测模型' : '已标记为使用模型');
+                                  await loadModels();
+                                } catch (err: any) {
+                                  toast.error(err?.message || '修改分类失败');
+                                }
+                              }}
+                            >
+                              <option value="usage">使用模型</option>
+                              <option value="target">待测模型</option>
+                            </select>
                             <Button
                               size="sm"
                               variant="ghost"
@@ -658,6 +691,24 @@ const ModelManagementSettings: React.FC = () => {
                       placeholder={t('modelManagement.baseUrlPlaceholder')}
                       data-joyride="model-management-base-url"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-1">模型分类</label>
+                    <select
+                      className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+                      value={(formData.model as any)?.category || 'usage'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        model: { ...prev.model, category: e.target.value } as any,
+                      }))}
+                    >
+                      <option value="usage">使用模型（研判 / 评测用）</option>
+                      <option value="target">待测模型（被评估对象）</option>
+                    </select>
+                    <p className="text-xs text-gray-500 mt-1">
+                      使用模型用于研判与结果判定；待测模型是被扫描/攻击的目标模型。
+                    </p>
                   </div>
 
                   <div>

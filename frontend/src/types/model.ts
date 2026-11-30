@@ -3,6 +3,8 @@ export interface Model {
   token: string;
   base_url: string;
   note: string;
+  /** 模型分类：usage=使用模型（研判/评测）、target=待测模型（被评估对象） */
+  category?: string;
   limit?: number;
   /** 随每次模型请求发送的额外请求头，值在读取接口里是掩码 */
   extra_headers?: Record<string, string>;
@@ -13,6 +15,8 @@ export interface Model {
 export interface ModelItem {
   model_id: string;
   model: Model;
+  /** 模型分类（顶层，与 model.category 同步） */
+  category?: string;
   default?: string[] | string;
   /** 是否为用户显式设置的默认模型 */
   is_default?: boolean;

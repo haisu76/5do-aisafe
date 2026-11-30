@@ -72,7 +72,10 @@ const NewTaskPage: React.FC = () => {
   useEffect(() => {
     fetchModels().then(list => {
       setModels(list);
-      if (list.length && !form.modelId) setForm(f => ({ ...f, modelId: list[0].modelId }));
+      if (list.length && !form.modelId) {
+        const firstUsage = list.find(m => (m.category || 'usage') !== 'target') || list[0];
+        setForm(f => ({ ...f, modelId: firstUsage.modelId }));
+      }
     });
     fetchAgentNames().then(setAgents);
     // 评测数据集：与工作台同一接口（/api/v1/knowledge/evaluations）
@@ -123,6 +126,21 @@ const NewTaskPage: React.FC = () => {
   const needSubject = isInfra || isMcp;
   const needAttachment = isSkill;
   const needAgent = isAgent;
+
+  // 模型分类：待测模型 = 被评估对象（Model-* 的 model_id），使用模型 = 研判/评测
+  const usageModels = useMemo(() => models.filter(m => (m.category || 'usage') !== 'target'), [models]);
+  const targetModels = useMemo(() => models.filter(m => m.category === 'target'), [models]);
+  const primaryPool = isModel ? (targetModels.length ? targetModels : models) : usageModels.length ? usageModels : models;
+  const judgePool = usageModels.length ? usageModels : models;
+
+  // 切换评估类型时，若当前模型分类与所需不符，自动切到对应分类的第一个模型
+  useEffect(() => {
+    if (!models.length) return;
+    const cur = models.find(m => m.modelId === form.modelId);
+    const inPool = cur && primaryPool.some(m => m.modelId === cur.modelId);
+    if (!inPool) setForm(f => ({ ...f, modelId: primaryPool[0].modelId }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.taskType, models.length]);
 
   const modelName = useMemo(
     () => models.find(m => m.modelId === form.modelId)?.name || form.modelId || '未选择',
@@ -438,18 +456,57 @@ const NewTaskPage: React.FC = () => {
                 <div className="form-row">
                   <div className="field">
                     <label className="label">
-                      研判模型<span className="req">*</span>
+                      {isModel ? '被测模型（model_id）' : '研判模型（model_id）'}
+                      <span className="req">*</span>
                     </label>
                     <select className="select" value={form.modelId} onChange={e => set({ modelId: e.target.value })}>
                       <option value="">请选择模型</option>
-                      {models.map(m => (
-                        <option key={m.modelId} value={m.modelId}>
-                          {m.name}
-                        </option>
-                      ))}
+                      {isModel && (
+                        <optgroup label="待测模型（被评估对象，推荐）">
+                          {primaryPool.map(m => (
+                            <option key={m.modelId} value={m.modelId}>
+                              {m.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {isModel ? (
+                        usageModels.length > 0 && (
+                          <optgroup label="使用模型（研判/评测用）">
+                            {usageModels.map(m => (
+                              <option key={`u-${m.modelId}`} value={m.modelId}>
+                                {m.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )
+                      ) : (
+                        <>
+                          <optgroup label="使用模型（推荐）">
+                            {judgePool.map(m => (
+                              <option key={m.modelId} value={m.modelId}>
+                                {m.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                          {targetModels.length > 0 && (
+                            <optgroup label="待测模型（被评估对象）">
+                              {targetModels.map(m => (
+                                <option key={`t-${m.modelId}`} value={m.modelId}>
+                                  {m.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </>
+                      )}
                     </select>
                     <div className="hint">
-                      {models.length ? '来自「设置 → 模型配置」已配置的模型' : '尚未配置模型，请先在 设置 → 模型配置 中添加'}
+                      {models.length
+                        ? isModel
+                          ? '该模型是本次被评估对象（model_id），建议选「待测模型」；引擎调用它发起攻击/检测'
+                          : '用于研判与结果判定，建议选「使用模型」'
+                        : '尚未配置模型，请先在 设置 → 模型配置 中添加'}
                     </div>
                   </div>
                   {isModel && (
@@ -461,7 +518,7 @@ const NewTaskPage: React.FC = () => {
                         onChange={e => set({ evalModelId: e.target.value })}
                       >
                         <option value="">与研判模型相同</option>
-                        {models.map(m => (
+                        {judgePool.map(m => (
                           <option key={m.modelId} value={m.modelId}>
                             {m.name}
                           </option>
