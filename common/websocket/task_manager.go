@@ -1106,7 +1106,7 @@ func (tm *TaskManager) GetUserTasks(username string, traceID string) ([]map[stri
 	// 转换为前端需要的格式
 	var tasks []map[string]interface{}
 	for _, session := range sessions {
-		task := buildTaskSummary(session)
+		task := tm.buildTaskSummary(session)
 		tasks = append(tasks, task)
 	}
 	return tasks, nil
@@ -1124,7 +1124,7 @@ func (tm *TaskManager) GetUserTasksByType(username string, taskType string, trac
 	// 转换为前端需要的格式
 	var tasks []map[string]interface{}
 	for _, session := range sessions {
-		task := buildTaskSummary(session)
+		task := tm.buildTaskSummary(session)
 		tasks = append(tasks, task)
 	}
 	return tasks, nil
@@ -1155,13 +1155,13 @@ func (tm *TaskManager) SearchUserTasksSimple(username string, searchParams datab
 	// 转换为前端需要的格式
 	var tasks []map[string]interface{}
 	for _, session := range sessions {
-		task := buildTaskSummary(session)
+		task := tm.buildTaskSummary(session)
 		tasks = append(tasks, task)
 	}
 	return tasks, nil
 }
 
-func buildTaskSummary(session *database.Session) map[string]interface{} {
+func (tm *TaskManager) buildTaskSummary(session *database.Session) map[string]interface{} {
 	source, sourceLabel := resolveTaskSource(session)
 	return map[string]interface{}{
 		"sessionId":         session.ID,
@@ -1176,7 +1176,7 @@ func buildTaskSummary(session *database.Session) map[string]interface{} {
 		"completedAt":       session.CompletedAt,
 		"durationMs":        resolveTaskDuration(session),
 		"riskSummary":       parseStoredRiskSummary(session.RiskSummary),
-		"target":            resolveTaskTarget(session),
+		"target":            tm.resolveTaskTarget(session),
 		"deletedAt":         session.DeletedAt,
 		"reportArchived":    session.ReportPath != "",
 		"reportGeneratedAt": session.ReportGeneratedAt,
@@ -1201,16 +1201,107 @@ func resolveTaskDuration(session *database.Session) *int64 {
 	return &d
 }
 
-// resolveTaskTarget 返回任务目标：优先取任务内容，其次取附件文件名
-func resolveTaskTarget(session *database.Session) string {
+// resolveTaskTarget 返回任务目标：按任务类型取落库字段中最能代表“被测对象”的一项。
+//   - Skill-Scan / Mcp-Scan：优先取上传文件/包名，Content 可能只是辅助 prompt
+//   - Model-Redteam-Report / Model-Jailbreak：Content 为空，目标为被测模型（model_id → 模型名称）
+//   - Agent-Scan：目标为被测 Agent（agent_id）
+//   - 其余类型：优先取 Content（URL / 仓库地址），其次取附件文件名
+func (tm *TaskManager) resolveTaskTarget(session *database.Session) string {
+	switch session.TaskType {
+	case agent.TaskTypeSkillScan, agent.TaskTypeMcpScan:
+		if target := resolveAttachmentNames(session.Attachments); target != "" {
+			return target
+		}
+		return strings.TrimSpace(session.Content)
+	case agent.TaskTypeModelRedteamReport, agent.TaskTypeModelJailbreak:
+		if target := tm.resolveModelTarget(session); target != "" {
+			return target
+		}
+	case agent.TaskTypeAgentScan:
+		if target := tm.resolveAgentTarget(session); target != "" {
+			return target
+		}
+	}
+
 	if target := strings.TrimSpace(session.Content); target != "" {
 		return target
 	}
-	if len(session.Attachments) == 0 {
+	return resolveAttachmentNames(session.Attachments)
+}
+
+// resolveModelTarget 模型类任务的目标：把 params.model_id 解析为模型名称
+func (tm *TaskManager) resolveModelTarget(session *database.Session) string {
+	params := parseSessionParams(session)
+	ids := paramStringList(params["model_id"])
+	if len(ids) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		name := id
+		if model, err := tm.modelStore.GetModel(id); err == nil && strings.TrimSpace(model.ModelName) != "" {
+			name = strings.TrimSpace(model.ModelName)
+		}
+		names = append(names, name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// resolveAgentTarget Agent 扫描任务的目标：params.agent_id
+func (tm *TaskManager) resolveAgentTarget(session *database.Session) string {
+	params := parseSessionParams(session)
+	if id, ok := params["agent_id"].(string); ok {
+		return strings.TrimSpace(id)
+	}
+	return ""
+}
+
+// parseSessionParams 宽松解析任务参数，解析失败时返回空 map
+func parseSessionParams(session *database.Session) map[string]interface{} {
+	params := make(map[string]interface{})
+	if len(session.Params) == 0 {
+		return params
+	}
+	_ = json.Unmarshal(session.Params, &params)
+	return params
+}
+
+// paramStringList 兼容字符串与字符串数组两种参数形态
+func paramStringList(v interface{}) []string {
+	switch value := v.(type) {
+	case string:
+		if s := strings.TrimSpace(value); s != "" {
+			return []string{s}
+		}
+	case []string:
+		out := make([]string, 0, len(value))
+		for _, s := range value {
+			if s = strings.TrimSpace(s); s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	case []interface{}:
+		out := make([]string, 0, len(value))
+		for _, item := range value {
+			if s, ok := item.(string); ok {
+				if s = strings.TrimSpace(s); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// resolveAttachmentNames 附件文件名列表（去掉路径，逗号分隔）
+func resolveAttachmentNames(raw datatypes.JSON) string {
+	if len(raw) == 0 {
 		return ""
 	}
 	var urls []string
-	if err := json.Unmarshal(session.Attachments, &urls); err != nil {
+	if err := json.Unmarshal(raw, &urls); err != nil {
 		return ""
 	}
 	names := make([]string, 0, len(urls))
@@ -1495,7 +1586,7 @@ func (tm *TaskManager) GetTaskDetail(sessionId string, username string, traceID 
 		"completedAt":       session.CompletedAt,
 		"durationMs":        resolveTaskDuration(session),
 		"riskSummary":       parseStoredRiskSummary(session.RiskSummary),
-		"target":            resolveTaskTarget(session),
+		"target":            tm.resolveTaskTarget(session),
 		"deletedAt":         session.DeletedAt,
 		"reportArchived":    session.ReportPath != "",
 		"reportGeneratedAt": session.ReportGeneratedAt,

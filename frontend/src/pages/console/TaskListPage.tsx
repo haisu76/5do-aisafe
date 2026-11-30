@@ -206,7 +206,7 @@ const TaskListPage: React.FC = () => {
                       </td>
                       <td>
                         <Link className="t-name" to={`/tasks/${t.sessionId}`} title={t.title || typeMeta(t.taskType).label}>
-                          {(t.title || typeMeta(t.taskType).label).slice(0, 16)}
+                          {t.title || typeMeta(t.taskType).label}
                         </Link>
                         <div className="t-meta">{t.sourceLabel || t.source || 'web'}</div>
                       </td>

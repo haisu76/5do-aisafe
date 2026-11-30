@@ -107,6 +107,42 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 	}
 
 	rs := &RiskSummary{}
+	// 模型类报告：result.content[] 每个被测模型一组结果，风险明细在该组的 results[] 中
+	// （红队/越狱结果的根节点只有 content，没有 results）
+	if content := asList(root["content"]); len(content) > 0 {
+		for _, c := range content {
+			item := asMap(c)
+			if item == nil {
+				continue
+			}
+			subResults := asList(item["results"])
+			for _, it := range subResults {
+				sub := asMap(it)
+				if sub == nil {
+					continue
+				}
+				if sev := firstRiskSeverity(sub["level"], sub["severity"]); sev != "" {
+					rs.bump(sev)
+					continue
+				}
+				switch riskSeverityText(sub["status"]) {
+				case "jailbreak":
+					rs.High++
+					rs.Recognized = true
+				case "warning":
+					rs.Medium++
+					rs.Recognized = true
+				}
+			}
+			// 没有明细时退化为模型级 jailbreak 计数
+			if len(subResults) == 0 {
+				if n, ok := item["jailbreak"].(float64); ok && n > 0 {
+					rs.High += int(n)
+					rs.Recognized = true
+				}
+			}
+		}
+	}
 	results := asList(root["results"])
 	scanSchemaItems := 0
 	targetSchemaItems := 0

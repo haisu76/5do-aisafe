@@ -88,7 +88,7 @@ func (tm *TaskManager) archiveTaskReport(sessionID string) error {
 		Title:          session.Title,
 		TaskType:       session.TaskType,
 		Status:         session.Status,
-		Target:         resolveTaskTarget(session),
+		Target:         tm.resolveTaskTarget(session),
 		CountryIsoCode: session.CountryIsoCode,
 		StartedAt:      session.StartedAt,
 		CompletedAt:    session.CompletedAt,

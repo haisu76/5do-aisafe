@@ -290,7 +290,8 @@ func (s *TaskStore) UpdateSessionRiskSummary(sessionID string, summary string) e
 func (s *TaskStore) GetDoneSessionsMissingRiskSummary(limit int) ([]*Session, error) {
 	var sessions []*Session
 	err := s.db.Select("id", "task_type", "status").
-		Where("(risk_summary IS NULL OR risk_summary = '') AND status = ?", "done").
+		Where("(risk_summary IS NULL OR risk_summary = '' OR (risk_summary LIKE ? AND task_type IN ?)) AND status = ?",
+			`%"recognized":false%`, []string{"Model-Redteam-Report", "Model-Jailbreak"}, "done").
 		Order("created_at desc").
 		Limit(limit).
 		Find(&sessions).Error
