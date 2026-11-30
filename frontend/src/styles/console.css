@@ -517,6 +517,37 @@
   font-family: var(--mono); font-size: 11.5px; background: var(--paper-2);
   padding: 1px 4px; border-radius: 3px; color: var(--ink-2);
 }
+/* 高频「调用工具」事件折叠区 */
+.c5 .tl-tools-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 12px; padding: 7px 10px; font-size: 12px; color: var(--ink-3);
+  background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--r);
+}
+.c5 .tl-tools-bar .btn { flex: 0 0 auto; }
+.c5 .tl-group-head {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
+  border: 0; background: none; padding: 0; cursor: pointer; text-align: left; font: inherit;
+}
+.c5 .tl-group-head:hover .tl-title { color: var(--run); }
+.c5 .tl-chev {
+  flex: 0 0 auto; font-size: 11px; color: var(--ink-4);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; line-height: 17px;
+}
+.c5 .tl-group-body { margin-top: 8px; }
+.c5 .tl-sub {
+  display: flex; align-items: baseline; gap: 8px; min-width: 0;
+  padding: 2px 0 2px 10px; border-left: 1px dashed var(--line); font-size: 11.5px; line-height: 1.5;
+}
+.c5 .tl-sub-time { flex: 0 0 auto; font-family: var(--mono); font-size: 11px; color: var(--ink-4); }
+.c5 .tl-sub-title {
+  flex: 0 1 auto; max-width: 44%; color: var(--ink-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.c5 .tl-sub-desc {
+  flex: 1 1 auto; min-width: 0; color: var(--ink-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.c5 .tl-more { margin: 2px 0 0 10px; }
 
 /* ---------- 错误提示卡 ---------- */
 .c5 .notice {

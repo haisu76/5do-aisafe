@@ -312,6 +312,8 @@ export interface TimelineItem {
   kind: 'ok' | 'run' | 'fail' | 'warn';
   title: string;
   desc: string;
+  /** 高频事件（调用工具），页面默认按组折叠展示 */
+  type?: 'tool' | 'event';
 }
 
 /** 由事件流生成执行时间线（只做展示性归纳，不臆造后端未提供的事件） */
@@ -356,6 +358,7 @@ export function deriveTimeline(detail: any): TimelineItem[] {
         items.push({
           ts,
           kind: 'run',
+          type: 'tool',
           title: `调用工具 ${tools.length ? tools.map((t: any) => t?.name).filter(Boolean).join(', ') : ''}`.trim(),
           desc: tools
             .map((t: any) => [t?.name, t?.status].filter(Boolean).join(':'))

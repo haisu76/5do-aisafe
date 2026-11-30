@@ -15,6 +15,7 @@ import {
   loadTaskDetail,
   rerunTask,
   typeMeta,
+  type TimelineItem,
 } from '../../lib/taskInsights';
 
 const TABS = [
@@ -60,6 +61,24 @@ const TaskDetailPage: React.FC = () => {
   }, [sessionId]);
 
   const timeline = useMemo(() => (detail ? deriveTimeline(detail) : []), [detail]);
+
+  // 高频「调用工具」事件默认按连续段折叠，只保留关键节点，需要时再展开
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const [expandAll, setExpandAll] = useState(false);
+  const timelineGroups = useMemo(() => {
+    type G = { key: string; tool: boolean; items: TimelineItem[] };
+    const groups: G[] = [];
+    timeline.forEach((it, i) => {
+      const isTool = it.type === 'tool';
+      const prev = groups[groups.length - 1];
+      if (isTool && prev?.tool) prev.items.push(it);
+      else groups.push({ key: `${it.ts}-${i}`, tool: isTool, items: [it] });
+    });
+    return groups;
+  }, [timeline]);
+  const toolGroups = useMemo(() => timelineGroups.filter(g => g.tool).length, [timelineGroups]);
+  const toolTotal = useMemo(() => timeline.filter(it => it.type === 'tool').length, [timeline]);
   const resultEvent = useMemo(() => {
     const msgs: any[] = Array.isArray(detail?.messages) ? detail.messages : [];
     for (let i = msgs.length - 1; i >= 0; i -= 1) {
@@ -202,14 +221,72 @@ const TaskDetailPage: React.FC = () => {
                   <EmptyState text={errorEvent ? '任务在生成执行计划前就失败了，请查看「原始事件」' : '暂无执行事件'} />
                 ) : (
                   <div className="tl">
-                    {timeline.map((it, i) => (
-                      <div className="tl-item" key={`${it.ts}-${i}`}>
-                        <span className={`tl-dot ${it.kind}`} />
-                        <div className="tl-time">{fmtTime(it.ts)}</div>
-                        <div className="tl-title">{it.title}</div>
-                        {it.desc && <div className="tl-desc">{it.desc}</div>}
+                    {toolTotal > 0 && (
+                      <div className="tl-tools-bar">
+                        <span>
+                          已把 {toolGroups} 组「调用工具」共 {toolTotal} 条高频事件折叠，优先展示关键节点
+                        </span>
+                        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExpandAll(v => !v)}>
+                          {expandAll ? '全部收起' : '全部展开'}
+                        </button>
                       </div>
-                    ))}
+                    )}
+                    {timelineGroups.map(g => {
+                      const first = g.items[0];
+                      if (!g.tool) {
+                        const it = first;
+                        return (
+                          <div className="tl-item" key={g.key}>
+                            <span className={`tl-dot ${it.kind}`} />
+                            <div className="tl-time">{fmtTime(it.ts)}</div>
+                            <div className="tl-title">{it.title}</div>
+                            {it.desc && <div className="tl-desc">{it.desc}</div>}
+                          </div>
+                        );
+                      }
+                      const open = expandAll || !!openGroups[g.key];
+                      const limit = shown[g.key] || 100;
+                      const last = g.items[g.items.length - 1];
+                      const visible = open ? g.items.slice(0, limit) : [];
+                      return (
+                        <div className="tl-item tl-group" key={g.key}>
+                          <span className={`tl-dot ${open ? 'run' : 'ok'}`} />
+                          <div className="tl-time">
+                            {fmtTime(first.ts)}
+                            {g.items.length > 1 ? ` – ${fmtTime(last.ts)}` : ''}
+                          </div>
+                          <button
+                            type="button"
+                            className="tl-group-head"
+                            aria-expanded={open}
+                            onClick={() => setOpenGroups(s => ({ ...s, [g.key]: !s[g.key] }))}
+                          >
+                            <span className="tl-title">调用工具 ×{g.items.length}</span>
+                            <span className="tl-chev">{open ? '收起' : '展开'}</span>
+                          </button>
+                          <div className="tl-group-body">
+                            {visible.map((it, idx) => (
+                              <div className="tl-sub" key={`${it.ts}-${idx}`}>
+                                <span className="tl-sub-time">{fmtTime(it.ts)}</span>
+                                <span className="tl-sub-title">{it.title}</span>
+                                {it.desc && <span className="tl-sub-desc">{it.desc}</span>}
+                              </div>
+                            ))}
+                            {open && g.items.length > visible.length && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-ghost tl-more"
+                                onClick={() =>
+                                  setShown(s => ({ ...s, [g.key]: (s[g.key] || 100) + 200 }))
+                                }
+                              >
+                                再显示 200 条（剩余 {g.items.length - visible.length} 条）
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                     {running && (
                       <div className="tl-item">
                         <span className="tl-dot run" />
