@@ -179,13 +179,13 @@ const TaskListPage: React.FC = () => {
           </div>
 
           <div className="table-wrap">
-            <table className="table">
+            <table className="table table-tasks">
               <thead>
                 <tr>
                   <th style={{ width: 96 }}>任务号</th>
-                  <th>任务</th>
-                  <th style={{ width: 128 }}>类型</th>
-                  <th style={{ width: 180 }}>目标</th>
+                  <th style={{ width: 112 }}>类型</th>
+                  <th style={{ width: '17%' }}>任务</th>
+                  <th style={{ width: '19%' }}>目标</th>
                   <th style={{ width: 88 }}>状态</th>
                   <th style={{ width: 96 }}>创建时间</th>
                   <th style={{ width: 78 }}>耗时</th>
@@ -202,17 +202,17 @@ const TaskListPage: React.FC = () => {
                     <tr key={t.sessionId}>
                       <td className="num">{shortTaskNo(t.sessionId).replace('#', '')}</td>
                       <td>
-                        <Link className="t-name" to={`/tasks/${t.sessionId}`}>
-                          {(t.title || typeMeta(t.taskType).label).slice(0, 40)}
+                        <TypeTag type={t.taskType} />
+                      </td>
+                      <td>
+                        <Link className="t-name" to={`/tasks/${t.sessionId}`} title={t.title || typeMeta(t.taskType).label}>
+                          {(t.title || typeMeta(t.taskType).label).slice(0, 16)}
                         </Link>
                         <div className="t-meta">{t.sourceLabel || t.source || 'web'}</div>
                       </td>
                       <td>
-                        <TypeTag type={t.taskType} />
-                      </td>
-                      <td>
                         <span className="t-target" title={target}>
-                          {target.length > 22 ? `${target.slice(0, 22)}…` : target}
+                          {target.length > 28 ? `${target.slice(0, 28)}…` : target}
                         </span>
                       </td>
                       <td>
