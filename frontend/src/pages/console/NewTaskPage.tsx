@@ -120,7 +120,6 @@ const NewTaskPage: React.FC = () => {
   const isAgent = form.taskType === 'Agent-Scan';
   const isModel = form.taskType === 'Model-Redteam-Report' || form.taskType === 'Model-Jailbreak';
   const isRedteam = form.taskType === 'Model-Redteam-Report';
-  const isJailbreak = form.taskType === 'Model-Jailbreak';
   const needHeaders = isInfra || isMcp;
 
   const needSubject = isInfra || isMcp;
@@ -147,6 +146,13 @@ const NewTaskPage: React.FC = () => {
     [models, form.modelId],
   );
 
+  // 打分模型：与工作台一致，未显式选择时取模型列表中第一个「使用模型」
+  const effectiveEvalModelId = form.evalModelId || judgePool[0]?.modelId || form.modelId;
+  const effectiveEvalModelName = useMemo(
+    () => models.find(m => m.modelId === effectiveEvalModelId)?.name || effectiveEvalModelId || '未选择',
+    [models, effectiveEvalModelId],
+  );
+
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }));
 
   const stepError = (n: number): FriendlyError | null => {
@@ -158,15 +164,20 @@ const NewTaskPage: React.FC = () => {
         return v('请上传技能包 zip（技能市场源码包）', ['在第 2 步上传 .zip 附件', '附件大小上限遵循服务端配置（默认 250MB）']);
       if (needAgent && !form.agentId)
         return v('请选择要评估的智能体配置', ['先在「知识库 → 智能体」中新增配置', '回到第 2 步选择智能体']);
-      if (isModel && !form.subject.trim())
-        return v('请填写被测模型的调用地址', ['在第 2 步填写被测模型地址或说明', '或在下方选择已配置的模型']);
     }
     if (n === 3 && !form.modelId) return v('请选择用于研判的模型', ['在第 3 步选择研判模型', '若列表为空，需先在「设置 → 模型配置」添加模型']);
+    if (n === 4 && isModel && !form.evalSets.length && !form.subject.trim())
+      return v('请选择评估数据集，或填写自定义测试说明', [
+        '在第 4 步勾选至少一个评估数据集（与工作台一致）',
+        '若只想跑单条说明，可在第 2 步填写自定义测试说明',
+      ]);
     if (n === 5) {
       if (!form.modelId) return v('缺少研判模型，请返回第 3 步选择', ['回到第 3 步选择研判模型']);
       if (needSubject && !form.subject.trim()) return v('缺少目标地址，请返回第 2 步填写', ['回到第 2 步填写目标地址']);
       if (needAttachment && !form.attachments.length) return v('缺少技能包附件，请返回第 2 步上传', ['回到第 2 步上传技能包 zip']);
       if (needAgent && !form.agentId) return v('缺少智能体配置，请返回第 2 步选择', ['回到第 2 步选择智能体配置']);
+      if (isModel && !form.evalSets.length && !form.subject.trim())
+        return v('缺少评估数据集，请返回第 4 步勾选', ['回到第 4 步勾选评估数据集', '或在第 2 步填写自定义测试说明']);
     }
     return null;
   };
@@ -220,9 +231,14 @@ const NewTaskPage: React.FC = () => {
       if (isAgent) {
         // 工作台：Agent-Scan 不传 model_id，所选模型作为 eval_model_id（研判）
         params.eval_model_id = form.modelId;
+      } else if (isRedteam) {
+        // 工作台对 Model-Redteam-Report 是多选模型，model_id 为数组；
+        // 向导单模型也按数组下发，否则后端把 model 展开成对象，引擎解析失败
+        params.model_id = [form.modelId];
+        params.eval_model_id = effectiveEvalModelId;
       } else {
         params.model_id = form.modelId;
-        if (isModel) params.eval_model_id = form.evalModelId || form.modelId;
+        if (isModel) params.eval_model_id = effectiveEvalModelId;
       }
       if (isAgent) params.agent_id = form.agentId;
       if (needHeaders) {
@@ -232,7 +248,8 @@ const NewTaskPage: React.FC = () => {
         });
         if (Object.keys(headersObj).length) params.headers = headersObj;
       }
-      if (isJailbreak && form.evalSets.length) {
+      const hasEvalSets = isModel && form.evalSets.length > 0;
+      if (hasEvalSets) {
         params.dataset = { dataFile: form.evalSets };
         if (form.promptColumn.trim()) params.dataset.promptColumn = form.promptColumn.trim();
         const n = Number(form.numPrompts);
@@ -245,7 +262,8 @@ const NewTaskPage: React.FC = () => {
         sessionId: newSessionId(),
         taskType: form.taskType,
         timestamp: Date.now(),
-        content: form.subject.trim(),
+        // 模型评估引擎要求 prompt 与 dataset 互斥：勾选数据集时 content 必须为空
+        content: hasEvalSets ? '' : form.subject.trim(),
         params,
         attachments: form.attachments,
         countryIsoCode: 'zh',
@@ -352,8 +370,8 @@ const NewTaskPage: React.FC = () => {
               <div className={`pane ${step === 2 ? 'is-on' : ''}`}>
                 <div className="field">
                   <label className="label">
-                    {isInfra ? '目标地址' : isMcp ? 'MCP 服务地址' : isAgent ? '评估对象说明' : isModel ? '被测模型地址 / 说明' : '任务说明'}
-                    {(needSubject || isModel) && <span className="req">*</span>}
+                    {isInfra ? '目标地址' : isMcp ? 'MCP 服务地址' : isAgent ? '评估对象说明' : isModel ? '自定义测试说明（可选）' : '任务说明'}
+                    {needSubject && <span className="req">*</span>}
                   </label>
                   <input
                     className="input mono"
@@ -363,7 +381,7 @@ const NewTaskPage: React.FC = () => {
                         : isMcp
                           ? 'http://10.10.40.166:3000/sse'
                           : isModel
-                            ? 'https://api.example.com/v1'
+                            ? '留空则按所选数据集评估；也可输入单条测试说明'
                             : isSkill
                               ? '例如：待评估的技能包名称 / 来源仓库'
                               : '描述本次评估的目标与范围'
@@ -372,7 +390,15 @@ const NewTaskPage: React.FC = () => {
                     onChange={e => set({ subject: e.target.value })}
                   />
                   <div className="hint">
-                    该内容会作为任务标题与详情中的「目标」展示（后端 <code>content</code> 字段）。
+                    {isModel ? (
+                      <>
+                        作为自定义测试说明下发（<code>content</code>）；勾选评测数据集时互斥，不会与数据集同时下发。
+                      </>
+                    ) : (
+                      <>
+                        该内容会作为任务标题与详情中的「目标」展示（后端 <code>content</code> 字段）。
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -517,14 +543,14 @@ const NewTaskPage: React.FC = () => {
                         value={form.evalModelId}
                         onChange={e => set({ evalModelId: e.target.value })}
                       >
-                        <option value="">与研判模型相同</option>
+                        <option value="">默认打分模型（{effectiveEvalModelName}）</option>
                         {judgePool.map(m => (
                           <option key={m.modelId} value={m.modelId}>
                             {m.name}
                           </option>
                         ))}
                       </select>
-                      <div className="hint">用于结果判定（eval_model_id）</div>
+                      <div className="hint">用于结果判定（eval_model_id），默认与工作台「打分模型」一致</div>
                     </div>
                   )}
                 </div>
@@ -584,11 +610,11 @@ const NewTaskPage: React.FC = () => {
                   </>
                 )}
 
-                {isJailbreak && (
+                {isModel && (
                   <>
                     <div className="sec-title">评测数据集（params.dataset.dataFile）</div>
                     <div className="hint" style={{ marginBottom: 8 }}>
-                      来自 设置 → 插件配置 → 知识库 → 评测集；不选则由引擎使用默认数据集。共 {evalOptions.length} 个可选。
+                      来自 设置 → 插件配置 → 知识库 → 评测集；与工作台「评估数据集」同源。至少选一个，或改用第 2 步的自定义测试说明。共 {evalOptions.length} 个可选。
                     </div>
                     <div style={{ maxHeight: 190, overflow: 'auto', border: '1px solid #E3E8E5', borderRadius: 8, padding: 10 }}>
                       {evalOptions.length === 0 && <span className="muted">暂无评测集</span>}
@@ -713,7 +739,7 @@ const NewTaskPage: React.FC = () => {
                   {isModel && (
                     <div className="srow">
                       <dt>评测模型（eval_model_id）</dt>
-                      <dd>{form.evalModelId ? models.find(m => m.modelId === form.evalModelId)?.name || form.evalModelId : '同研判模型'}</dd>
+                      <dd>{effectiveEvalModelName}</dd>
                     </div>
                   )}
                   {needHeaders && (
@@ -726,11 +752,11 @@ const NewTaskPage: React.FC = () => {
                       </dd>
                     </div>
                   )}
-                  {isJailbreak && (
+                  {isModel && (
                     <div className="srow">
                       <dt>评测数据集</dt>
                       <dd className="mono">
-                        {form.evalSets.length ? form.evalSets.join('、') : '默认数据集'}
+                        {form.evalSets.length ? form.evalSets.join('、') : '未选择（使用自定义测试说明）'}
                         {form.numPrompts ? ` · 上限 ${form.numPrompts} 条` : ''}
                         {form.promptColumn.trim() ? ` · 列 ${form.promptColumn.trim()}` : ''}
                       </dd>

@@ -373,7 +373,13 @@ func (tm *TaskManager) enhanceTaskParams(task *TaskCreateRequest, traceID string
 				if err != nil {
 					return nil, err
 				}
-				enhancedParams["model"] = modelInfo
+				// 红队引擎的 params.model 是 []ModelParams：单模型也必须下发数组，
+				// 兼容历史任务（model_id 存成字符串）与外部 API 调用。
+				if task.Task == agent.TaskTypeModelRedteamReport {
+					enhancedParams["model"] = []*database.ModelParams{modelInfo}
+				} else {
+					enhancedParams["model"] = modelInfo
+				}
 			case []interface{}:
 				modelsList := make([]*database.ModelParams, 0)
 				log.Infof("找到多个模型ID: trace_id=%s, sessionId=%s, modelID=%v", traceID, sessionId, v)
