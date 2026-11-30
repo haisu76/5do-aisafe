@@ -14,8 +14,6 @@ import {
   typeMeta,
 } from '../../lib/taskInsights';
 
-const WEEK_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
-
 function dayKey(ms: number) {
   const d = new Date(ms);
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -100,7 +98,11 @@ const DashboardPage: React.FC = () => {
       const d = new Date(now - (6 - i) * 24 * 3600 * 1000);
       const k = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
       const b = buckets.get(k) || { done: 0, fail: 0 };
-      return { label: WEEK_LABELS[d.getDay()], done: b.done, fail: b.fail };
+      return {
+        label: `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+        done: b.done,
+        fail: b.fail,
+      };
     });
 
     const byType = new Map<string, number>();
