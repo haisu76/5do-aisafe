@@ -1733,7 +1733,7 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
             <h3 className='text-lg font-medium'>你好，我是<span
                 className='font-[tencentSans] brand-gradient-text'
                 style={{ fontFamily: 'tencentSans', letterSpacing: '0.05em' }}
-              >5Do-Lab</span>安全评估助手</h3>
+              >5Do-AI</span>安全评估助手</h3>
           </div>
         )}
         <div className={`relative flex-1 border border-gray-200 text-gray-900 placeholder-gray-500 py-4 pb-20 ${borderRadius} bg-white w-full ${isCenterMode ? 'max-w-[1200px] mx-auto' : ''} ${welcomeAnimationActive ? 'animate-pulse-twice' : ''}`} style={{boxShadow: 'rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.06) 0px 2px 5px 0px, rgba(0, 0, 0, 0.01) 0px 4px 4px 0px',}}>
