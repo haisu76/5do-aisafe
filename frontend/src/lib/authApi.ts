@@ -127,3 +127,19 @@ export function listOpLogs(query: OpLogQuery = {}): Promise<OpLogPage> {
   const suffix = search.toString();
   return request(`/oplogs${suffix ? `?${suffix}` : ''}`);
 }
+
+export interface IpWhitelistInfo {
+  items: string[];
+  currentIp: string;
+  loopbackAlwaysAllowed: boolean;
+}
+
+/** 读取登录 IP 白名单（仅管理员） */
+export function fetchIpWhitelist(): Promise<IpWhitelistInfo> {
+  return request('/security/ip-whitelist');
+}
+
+/** 保存登录 IP 白名单；空数组表示允许全部来源（仅管理员） */
+export function saveIpWhitelist(items: string[]): Promise<IpWhitelistInfo> {
+  return request('/security/ip-whitelist', { method: 'PUT', body: JSON.stringify({ items }) });
+}

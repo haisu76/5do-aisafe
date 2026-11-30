@@ -19,12 +19,15 @@ import {
   fetchMe,
   listUsers,
   updateUser,
+  fetchIpWhitelist,
+  saveIpWhitelist,
 } from '../../lib/authApi';
 
 const ROLE_LABEL: Record<string, string> = { admin: '管理员', user: '普通用户' };
 
 const SETTING_TABS = [
   { k: 'account', t: '账号管理' },
+  { k: 'security', t: '安全设置' },
   { k: 'models', t: '模型配置' },
   { k: 'agents', t: '智能体配置' },
   { k: 'kb', t: '插件配置' },
@@ -49,6 +52,7 @@ const SettingsPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: '', email: '', password: '', role: 'user' });
   const [pwd, setPwd] = useState({ old: '', next: '', confirm: '' });
+  const [wl, setWl] = useState({ text: '', currentIp: '', loaded: false });
   // 「更新数据」状态：与执行工作台「插件管理」共用同一接口
   const [updating, setUpdating] = useState(false);
   const [updateProgress, setUpdateProgress] = useState('');
@@ -215,6 +219,49 @@ const SettingsPage: React.FC = () => {
     }
   };
 
+  // 安全设置：进入页签时读取已保存的白名单与当前来源 IP
+  useEffect(() => {
+    if (tab !== 'security') return;
+    let alive = true;
+    fetchIpWhitelist()
+      .then(info => {
+        if (!alive) return;
+        setWl({ text: info.items.join('\n'), currentIp: info.currentIp, loaded: true });
+      })
+      .catch((e: any) => {
+        if (alive) setErr(friendlyFromCaught(e, '读取登录白名单失败'));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab]);
+
+  const handleSaveWhitelist = async () => {
+    setErr(null);
+    setMsg('');
+    if (busy === 'wl') return;
+    setBusy('wl');
+    try {
+      const items = wl.text
+        .split(/[\n,;]+/)
+        .map(v => v.trim())
+        .filter(Boolean);
+      const info = await saveIpWhitelist(items);
+      setWl({ text: info.items.join('\n'), currentIp: info.currentIp, loaded: true });
+      setMsg(items.length ? `白名单已保存，共 ${info.items.length} 条` : '白名单已清空，现允许全部来源登录');
+    } catch (e: any) {
+      const raw = String(e?.message || '');
+      // 服务端的校验结论（当前 IP 会被锁死 / 条目格式不对）直接作为主提示，避免埋在技术详情里
+      if (raw.indexOf('将无法登录') >= 0 || raw.indexOf('格式不正确') >= 0) {
+        setErr(validationError(raw, ['把当前来源 IP 或其所在网段加入名单后再保存', '条目写法：单 IP（10.100.220.3）或 CIDR（10.100.220.0/24）']));
+      } else {
+        setErr(friendlyFromCaught(e, '保存登录白名单失败'));
+      }
+    } finally {
+      setBusy('');
+    }
+  };
+
   const selfName = me?.user || '';
 
   return (
@@ -247,6 +294,55 @@ const SettingsPage: React.FC = () => {
 
         {err && <ErrorNotice error={err} style={{ marginBottom: 14 }} />}
         {msg && <div className="banner"><span className="ok-text">{msg}</span></div>}
+
+        {tab === 'security' && (
+          <section className="card">
+            <div className="card-head">
+              <span className="card-title">登录 IP 白名单</span>
+              <span className="card-sub">留空表示不限制来源，任何 IP 均可登录</span>
+            </div>
+            <div className="card-body">
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+                <span className="mono" style={{ fontSize: 13 }}>
+                  当前来源 IP：{wl.currentIp || '读取中…'}
+                </span>
+                <span className="tag tag-pine">回环地址 127.0.0.1 / ::1 始终放行</span>
+              </div>
+              <textarea
+                className="input mono"
+                style={{ width: '100%', height: 150, padding: '10px 12px', lineHeight: 1.7, resize: 'vertical' }}
+                value={wl.text}
+                onChange={e => setWl(v => ({ ...v, text: e.target.value }))}
+                placeholder={'每行一条，支持单 IP 或 CIDR 网段\n10.10.40.166\n10.10.40.0/24\n2001:db8::/32'}
+              />
+              <p className="page-desc" style={{ marginTop: 8 }}>
+                保存时会校验当前来源 IP：若新名单不包含当前 IP，服务端会拒绝保存，避免一次操作把自己锁在系统外。
+                被拒绝的登录会提示来源 IP，并记入「操作日志」。
+              </p>
+              <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                <button className="btn btn-primary" disabled={busy === 'wl'} onClick={handleSaveWhitelist}>
+                  {busy === 'wl' ? '保存中…' : '保存白名单'}
+                </button>
+                <button className="btn" disabled={busy === 'wl'} onClick={() => setWl(v => ({ ...v, text: '' }))}>
+                  清空输入
+                </button>
+              </div>
+              <div className="banner" style={{ marginTop: 14 }}>
+                <b>被锁在系统外时的恢复方式</b>
+                <div style={{ marginTop: 6, lineHeight: 1.9 }}>
+                  1. 回环地址始终允许登录：在服务器上执行
+                  <code style={{ margin: '0 4px' }}>ssh -L 8088:127.0.0.1:8088 haisu@10.10.40.166</code>
+                  ，浏览器访问 <code>http://127.0.0.1:8088</code>，在 设置 → 安全设置 中清空白名单。
+                  <br />
+                  2. 兜底方式：在服务器上清空该配置并重启服务——
+                  <code style={{ margin: '0 4px' }}>
+                    sqlite3 db/tasks.db &quot;delete from app_settings where key='security.ip_whitelist'&quot;
+                  </code>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {tab === 'models' && (
           <section className="card">

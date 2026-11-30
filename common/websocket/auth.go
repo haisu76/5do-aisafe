@@ -478,6 +478,13 @@ func registerAuthRoutes(r *gin.Engine, cfg *authConfig) {
 		}
 		ip := realRemoteIP(c.Request)
 		next := safeNext(c.PostForm("next"))
+		// 登录 IP 白名单：名单为空放行全部；命中失败时给出明确中文提示并记入操作日志
+		if allowed, reason := loginIPCheck(ip); !allowed {
+			RecordOpAs(c, strings.TrimSpace(c.PostForm("username")), "", "login", strings.TrimSpace(c.PostForm("username")), "denied", reason)
+			c.Header("Content-Type", "text/html; charset=utf-8")
+			c.String(http.StatusForbidden, renderLoginPage("", next, reason))
+			return
+		}
 		if failureLimited(ip) {
 			RecordOpAs(c, strings.TrimSpace(c.PostForm("username")), "", "login", strings.TrimSpace(c.PostForm("username")), "failed", "尝试次数过多，已限流")
 			c.Header("Content-Type", "text/html; charset=utf-8")

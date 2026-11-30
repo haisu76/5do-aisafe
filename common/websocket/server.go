@@ -86,6 +86,8 @@ func RunWebServer(options *version.Options) {
 		log.Errorf("初始化兜底管理员失败: trace_id=system_startup, error=%v", err)
 	}
 	registerUserRoutes(r, authCfg)
+	// 安全设置：登录 IP 白名单（仅管理员）
+	registerSecurityRoutes(r, authCfg)
 	// 平台操作日志：统一落库 + 管理员查询接口
 	InitOpLog(taskStore, authCfg)
 	registerOpLogRoutes(r, authCfg)
