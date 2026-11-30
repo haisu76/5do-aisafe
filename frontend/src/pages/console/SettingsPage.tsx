@@ -27,7 +27,7 @@ const SETTING_TABS = [
   { k: 'account', t: '账号与权限' },
   { k: 'models', t: '模型配置' },
   { k: 'agents', t: '智能体配置' },
-  { k: 'kb', t: '插件与知识库' },
+  { k: 'kb', t: '插件配置' },
   { k: 'changelog', t: '更新日志' },
 ] as const;
 
@@ -266,7 +266,7 @@ const SettingsPage: React.FC = () => {
           <section className="card">
             <div className="card-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                <span className="card-title">插件与知识库</span>
+                <span className="card-title">插件配置</span>
                 <span
                   className="card-sub"
                   style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
