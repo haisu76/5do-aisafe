@@ -17,7 +17,6 @@ const NAV: NavItem[] = [
   { key: 'reports', to: '/reports', label: '报告中心' },
   { key: 'workspace', to: '/workspace', label: '执行工作台' },
   { key: 'kb', to: '/kb', label: '知识库' },
-  { key: 'models', label: '模型管理', soon: true },
   { key: 'logs', to: '/oplogs', label: '操作日志', adminOnly: true },
   { key: 'settings', to: '/settings', label: '设置', adminOnly: true },
 ];

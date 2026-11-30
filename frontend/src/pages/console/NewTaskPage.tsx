@@ -94,7 +94,7 @@ const NewTaskPage: React.FC = () => {
       if (isModel && !form.subject.trim())
         return v('请填写被测模型的调用地址', ['在第 2 步填写被测模型地址或说明', '或在下方选择已配置的模型']);
     }
-    if (n === 3 && !form.modelId) return v('请选择用于研判的模型', ['在第 3 步选择研判模型', '若列表为空，需先在「模型管理」添加模型']);
+    if (n === 3 && !form.modelId) return v('请选择用于研判的模型', ['在第 3 步选择研判模型', '若列表为空，需先在「设置 → 模型配置」添加模型']);
     if (n === 5) {
       if (!form.modelId) return v('缺少研判模型，请返回第 3 步选择', ['回到第 3 步选择研判模型']);
       if (needSubject && !form.subject.trim()) return v('缺少目标地址，请返回第 2 步填写', ['回到第 2 步填写目标地址']);
@@ -379,7 +379,7 @@ const NewTaskPage: React.FC = () => {
                       ))}
                     </select>
                     <div className="hint">
-                      {models.length ? '来自「模型管理」已配置的模型' : '尚未配置模型，请先在模型管理中添加'}
+                      {models.length ? '来自「设置 → 模型配置」已配置的模型' : '尚未配置模型，请先在 设置 → 模型配置 中添加'}
                     </div>
                   </div>
                   {isModel && (

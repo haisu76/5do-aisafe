@@ -24,7 +24,7 @@ import {
 const ROLE_LABEL: Record<string, string> = { admin: '管理员', user: '普通用户' };
 
 const SETTING_TABS = [
-  { k: 'account', t: '账号与权限' },
+  { k: 'account', t: '账号管理' },
   { k: 'models', t: '模型配置' },
   { k: 'agents', t: '智能体配置' },
   { k: 'kb', t: '插件配置' },

@@ -62,7 +62,7 @@ export function classifyErrorText(raw: string, fallbackSummary = '操作失败')
       code: 'AIG-2001',
       category: 'model',
       summary: '模型鉴权失败，API Key 或权限不正确',
-      suggestions: ['到「模型管理」重新填写并校验该模型的 API Key', '确认 base_url 与供应商匹配'],
+      suggestions: ['到「设置 → 模型配置」重新填写并校验该模型的 API Key', '确认 base_url 与供应商匹配'],
       raw: text,
     };
   }
@@ -71,7 +71,7 @@ export function classifyErrorText(raw: string, fallbackSummary = '操作失败')
       code: 'AIG-2002',
       category: 'model',
       summary: '模型配置不存在或接口不可用',
-      suggestions: ['在「模型管理」确认该模型配置存在，并重新选择研判模型', 'base_url 只填服务根地址，例如 https://api.deepseek.com'],
+      suggestions: ['在「设置 → 模型配置」确认该模型配置存在，并重新选择研判模型', 'base_url 只填服务根地址，例如 https://api.deepseek.com'],
       raw: text,
     };
   }
