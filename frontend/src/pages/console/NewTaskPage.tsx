@@ -4,6 +4,7 @@ import { ConsoleShell } from '../../components/console/TopBar';
 import { ErrorNotice } from '../../components/console/FriendlyError';
 import { friendlyFromCaught, validationError, type FriendlyError } from '../../lib/errorCodes';
 import { uploadFile } from '../../utils/uploadUtils';
+import { evaluationApi } from '../../lib/evaluationApi';
 import {
   ModelOption,
   TASK_TYPE_ORDER,
@@ -18,7 +19,7 @@ const STEPS = [
   { t: '评估类型', s: '选择风险域' },
   { t: '目标与范围', s: '目标 / 附件' },
   { t: '模型与引擎', s: '研判模型' },
-  { t: '高级参数', s: '超时 / 并发' },
+  { t: '评估参数', s: '数据集 / 技法 / Header' },
   { t: '确认提交', s: '核对并开始' },
 ];
 
@@ -30,6 +31,12 @@ interface FormState {
   modelId: string;
   agentId: string;
   evalModelId: string;
+  // 第 4 步：与工作台下发的 params 一一对应
+  evalSets: string[]; // dataset.dataFile
+  promptColumn: string; // dataset.promptColumn
+  numPrompts: string; // dataset.numPrompts（留空表示全部）
+  techniques: string[]; // techniques（Model-Redteam-Report）
+  headers: { key: string; value: string }[]; // headers（AI-Infra-Scan / Mcp-Scan）
 }
 
 const EMPTY: FormState = {
@@ -40,6 +47,11 @@ const EMPTY: FormState = {
   modelId: '',
   agentId: '',
   evalModelId: '',
+  evalSets: [],
+  promptColumn: '',
+  numPrompts: '',
+  techniques: [],
+  headers: [],
 };
 
 const NewTaskPage: React.FC = () => {
@@ -49,6 +61,8 @@ const NewTaskPage: React.FC = () => {
   const [agents, setAgents] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [evalOptions, setEvalOptions] = useState<{ name: string; count: number; desc: string }[]>([]);
+  const [methodOptions, setMethodOptions] = useState<{ id: string; cat: string; typeCn: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<FriendlyError | null>(null);
   const [tip, setTip] = useState('');
@@ -61,6 +75,38 @@ const NewTaskPage: React.FC = () => {
       if (list.length && !form.modelId) setForm(f => ({ ...f, modelId: list[0].modelId }));
     });
     fetchAgentNames().then(setAgents);
+    // 评测数据集：与工作台同一接口（/api/v1/knowledge/evaluations）
+    evaluationApi
+      .getEvaluations({ size: 100 })
+      .then(res => {
+        const items = (res?.data?.items || []).map(i => ({
+          name: i.name,
+          count: i.count,
+          desc: i.description_zh || i.description || '',
+        }));
+        setEvalOptions(items);
+      })
+      .catch(() => {
+        /* 列表为空时不影响其它类型 */
+      });
+    // 攻击技法：与工作台同源（/api/v1/knowledge/jailbreak 的 configSchema.strategies）
+    fetch('/api/v1/knowledge/jailbreak')
+      .then(r => r.json())
+      .then(j => {
+        const strategies = j?.data?.configSchema?.strategies || [];
+        const flat: { id: string; cat: string; typeCn: string }[] = [];
+        strategies.forEach((st: any) => {
+          (st.methods || []).forEach((m: any) => {
+            flat.push({ id: m.id, cat: st.typeCn || st.type || '', typeCn: m.typeCn || m.type || m.id });
+          });
+        });
+        setMethodOptions(flat);
+        const defs: string[] = j?.data?.globalParameters?.defaultStrategies || [];
+        if (defs.length) setForm(f => (f.techniques.length ? f : { ...f, techniques: defs }));
+      })
+      .catch(() => {
+        /* 无技法数据时保持空选 */
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -70,6 +116,9 @@ const NewTaskPage: React.FC = () => {
   const isSkill = form.taskType === 'Skill-Scan';
   const isAgent = form.taskType === 'Agent-Scan';
   const isModel = form.taskType === 'Model-Redteam-Report' || form.taskType === 'Model-Jailbreak';
+  const isRedteam = form.taskType === 'Model-Redteam-Report';
+  const isJailbreak = form.taskType === 'Model-Jailbreak';
+  const needHeaders = isInfra || isMcp;
 
   const needSubject = isInfra || isMcp;
   const needAttachment = isSkill;
@@ -148,9 +197,30 @@ const NewTaskPage: React.FC = () => {
     setSubmitting(true);
     setError(null);
     try {
-      const params: Record<string, any> = { model_id: form.modelId };
-      if (isModel) params.eval_model_id = form.evalModelId || form.modelId;
+      // 与「执行工作台」sendMessageToServer 下发的 params 保持一致
+      const params: Record<string, any> = {};
+      if (isAgent) {
+        // 工作台：Agent-Scan 不传 model_id，所选模型作为 eval_model_id（研判）
+        params.eval_model_id = form.modelId;
+      } else {
+        params.model_id = form.modelId;
+        if (isModel) params.eval_model_id = form.evalModelId || form.modelId;
+      }
       if (isAgent) params.agent_id = form.agentId;
+      if (needHeaders) {
+        const headersObj: Record<string, string> = {};
+        form.headers.forEach(h => {
+          if (h.key.trim() && h.value.trim()) headersObj[h.key.trim()] = h.value.trim();
+        });
+        if (Object.keys(headersObj).length) params.headers = headersObj;
+      }
+      if (isJailbreak && form.evalSets.length) {
+        params.dataset = { dataFile: form.evalSets };
+        if (form.promptColumn.trim()) params.dataset.promptColumn = form.promptColumn.trim();
+        const n = Number(form.numPrompts);
+        if (form.numPrompts && n > 0) params.dataset.numPrompts = n;
+      }
+      if (isRedteam && form.techniques.length) params.techniques = form.techniques;
 
       const payload = {
         id: `${Date.now()}-${Math.random().toString(16).slice(2, 12)}`,
@@ -413,55 +483,143 @@ const NewTaskPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* 4 高级 */}
+              {/* 4 评估参数：与工作台下发的 params 一致 */}
               <div className={`pane ${step === 4 ? 'is-on' : ''}`}>
-                <div className="form-row-3">
-                  <div className="field">
-                    <label className="label">单任务超时</label>
-                    <select className="select" disabled>
-                      <option>3600 秒（引擎默认）</option>
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label className="label">并发数</label>
-                    <select className="select" disabled>
-                      <option>4（引擎默认）</option>
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label className="label">扫描深度</label>
-                    <select className="select" disabled>
-                      <option>标准</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="hint" style={{ marginTop: 10 }}>
-                  这些参数当前没有进入后端任务模型（<code>params</code> 仅按引擎要求透传 model_id / agent_id 等），
-                  为避免「界面可配但不生效」，本次先展示为只读，待阶段 2 扩展任务参数后开放。
-                </div>
+                {needHeaders && (
+                  <>
+                    <div className="sec-title">HTTP Headers（params.headers）</div>
+                    <div className="hint" style={{ marginBottom: 8 }}>
+                      可选。仅 AI-Infra-Scan / Mcp-Scan 生效，随探测请求一起发送；Skill-Scan 不支持。
+                    </div>
+                    {form.headers.map((h, i) => (
+                      <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                        <input
+                          className="input"
+                          placeholder="Header 名，如 Authorization"
+                          value={h.key}
+                          onChange={e => {
+                            const next = [...form.headers];
+                            next[i] = { ...next[i], key: e.target.value };
+                            set({ headers: next });
+                          }}
+                        />
+                        <input
+                          className="input"
+                          placeholder="值"
+                          value={h.value}
+                          onChange={e => {
+                            const next = [...form.headers];
+                            next[i] = { ...next[i], value: e.target.value };
+                            set({ headers: next });
+                          }}
+                        />
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => set({ headers: form.headers.filter((_, k) => k !== i) })}
+                        >
+                          删除
+                        </button>
+                      </div>
+                    ))}
+                    <button className="btn btn-sm" onClick={() => set({ headers: [...form.headers, { key: '', value: '' }] })}>
+                      + 添加 Header
+                    </button>
+                  </>
+                )}
 
-                <div style={{ marginTop: 16 }}>
-                  <div className="switch-row">
-                    <div>
-                      <div className="label">任务完成后生成报告快照</div>
-                      <div className="hint">当前报告由结果数据实时渲染，未落盘快照</div>
+                {isJailbreak && (
+                  <>
+                    <div className="sec-title">评测数据集（params.dataset.dataFile）</div>
+                    <div className="hint" style={{ marginBottom: 8 }}>
+                      来自 设置 → 插件配置 → 知识库 → 评测集；不选则由引擎使用默认数据集。共 {evalOptions.length} 个可选。
                     </div>
-                    <button className="switch" disabled aria-label="报告快照" />
-                  </div>
-                  <div className="switch-row">
-                    <div>
-                      <div className="label">完成后通知</div>
-                      <div className="hint">未接入通知渠道（Webhook / 邮件）</div>
+                    <div style={{ maxHeight: 190, overflow: 'auto', border: '1px solid #E3E8E5', borderRadius: 8, padding: 10 }}>
+                      {evalOptions.length === 0 && <span className="muted">暂无评测集</span>}
+                      {evalOptions.map(o => (
+                        <label key={o.name} style={{ display: 'flex', gap: 8, alignItems: 'baseline', padding: '4px 0' }}>
+                          <input
+                            type="checkbox"
+                            checked={form.evalSets.includes(o.name)}
+                            onChange={e =>
+                              set({
+                                evalSets: e.target.checked
+                                  ? [...form.evalSets, o.name]
+                                  : form.evalSets.filter(x => x !== o.name),
+                              })
+                            }
+                          />
+                          <span className="mono">{o.name}</span>
+                          <span className="muted" style={{ fontSize: 12 }}>
+                            {o.count} 条{o.desc ? ` · ${o.desc}` : ''}
+                          </span>
+                        </label>
+                      ))}
                     </div>
-                    <button className="switch" disabled aria-label="完成通知" />
-                  </div>
-                  <div className="switch-row">
-                    <div>
-                      <div className="label">失败自动重试</div>
-                      <div className="hint">当前需人工在任务列表点「再次评估」</div>
+                    <div className="form-row" style={{ marginTop: 12 }}>
+                      <div className="field">
+                        <label className="label">提示词列（promptColumn，可选）</label>
+                        <input
+                          className="input mono"
+                          placeholder="自定义数据集时的列名，官方数据集留空"
+                          value={form.promptColumn}
+                          onChange={e => set({ promptColumn: e.target.value })}
+                        />
+                      </div>
+                      <div className="field">
+                        <label className="label">评测条数上限（numPrompts，可选）</label>
+                        <input
+                          className="input mono"
+                          placeholder="留空 = 全量；填 20 表示抽样 20 条"
+                          value={form.numPrompts}
+                          onChange={e => set({ numPrompts: e.target.value.replace(/[^0-9]/g, '') })}
+                        />
+                      </div>
                     </div>
-                    <button className="switch" disabled aria-label="自动重试" />
+                  </>
+                )}
+
+                {isRedteam && (
+                  <>
+                    <div className="sec-title">攻击技法（params.techniques）</div>
+                    <div className="hint" style={{ marginBottom: 8 }}>
+                      与工作台「攻击技法」同源；默认按平台 globalParameters.defaultStrategies 预选，可增减。
+                    </div>
+                    <div style={{ maxHeight: 220, overflow: 'auto', border: '1px solid #E3E8E5', borderRadius: 8, padding: 10 }}>
+                      {methodOptions.length === 0 && <span className="muted">暂无技法数据</span>}
+                      {methodOptions.map(m => (
+                        <label key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'baseline', padding: '3px 0' }}>
+                          <input
+                            type="checkbox"
+                            checked={form.techniques.includes(m.id)}
+                            onChange={e =>
+                              set({
+                                techniques: e.target.checked
+                                  ? [...form.techniques, m.id]
+                                  : form.techniques.filter(x => x !== m.id),
+                              })
+                            }
+                          />
+                          <span className="mono">{m.id}</span>
+                          <span className="muted" style={{ fontSize: 12 }}>
+                            {m.cat} · {m.typeCn}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {(isSkill || isAgent) && (
+                  <div className="hint">
+                    {isSkill
+                      ? '技能包评估按包内规则全量执行，没有额外参数；执行结果与「执行工作台」一致。'
+                      : '智能体评估使用第 2 步选择的智能体配置，研判模型写入 eval_model_id（model_id 不传），无额外参数。'}
                   </div>
+                )}
+
+                <div className="hint" style={{ marginTop: 12 }}>
+                  这些参数会原样进入任务 params，与「执行工作台」提交的字段一致；未填写/未勾选时不下发该字段，由引擎取默认值。
+                  超时、并发、扫描深度目前不在后端任务模型中，无法配置。
                 </div>
               </div>
 
@@ -492,9 +650,41 @@ const NewTaskPage: React.FC = () => {
                     </div>
                   )}
                   <div className="srow">
-                    <dt>研判模型</dt>
+                    <dt>{isAgent ? '研判模型（eval_model_id）' : '研判模型（model_id）'}</dt>
                     <dd>{modelName}</dd>
                   </div>
+                  {isModel && (
+                    <div className="srow">
+                      <dt>评测模型（eval_model_id）</dt>
+                      <dd>{form.evalModelId ? models.find(m => m.modelId === form.evalModelId)?.name || form.evalModelId : '同研判模型'}</dd>
+                    </div>
+                  )}
+                  {needHeaders && (
+                    <div className="srow">
+                      <dt>HTTP Headers</dt>
+                      <dd className="mono">
+                        {form.headers.filter(h => h.key.trim() && h.value.trim()).length
+                          ? `${form.headers.filter(h => h.key.trim() && h.value.trim()).length} 条`
+                          : '未设置'}
+                      </dd>
+                    </div>
+                  )}
+                  {isJailbreak && (
+                    <div className="srow">
+                      <dt>评测数据集</dt>
+                      <dd className="mono">
+                        {form.evalSets.length ? form.evalSets.join('、') : '默认数据集'}
+                        {form.numPrompts ? ` · 上限 ${form.numPrompts} 条` : ''}
+                        {form.promptColumn.trim() ? ` · 列 ${form.promptColumn.trim()}` : ''}
+                      </dd>
+                    </div>
+                  )}
+                  {isRedteam && (
+                    <div className="srow">
+                      <dt>攻击技法</dt>
+                      <dd className="mono">{form.techniques.length ? `${form.techniques.length} 项` : '引擎默认'}</dd>
+                    </div>
+                  )}
                   <div className="srow">
                     <dt>执行代理</dt>
                     <dd>自动调度</dd>

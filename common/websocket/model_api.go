@@ -41,7 +41,6 @@ type ModelInfo struct {
 	BaseURL string `json:"base_url" binding:"required"`
 	Limit   int    `json:"limit"`
 	Note    string `json:"note"`
-
 	// ExtraHeaders 随每个模型请求发送，例如 OpenRouter 的 X-Title
 	ExtraHeaders map[string]string `json:"extra_headers,omitempty"`
 	// ExtraBody 合并进请求体，键支持点号路径（如 provider.order）
@@ -62,6 +61,8 @@ type UpdateModelInfo struct {
 	BaseURL string `json:"base_url"`
 	Limit   int    `json:"limit"`
 	Note    string `json:"note"`
+	// NoteClear 显式清空备注（局部更新下空字符串会被忽略，用它区分「没传」与「清空」）
+	NoteClear bool `json:"note_clear,omitempty"`
 
 	// ExtraHeaders 随每个模型请求发送，例如 OpenRouter 的 X-Title
 	ExtraHeaders map[string]string `json:"extra_headers,omitempty"`
@@ -510,7 +511,9 @@ func HandleUpdateModel(c *gin.Context, mm *ModelManager) {
 	if strings.TrimSpace(req.Model.Model) != "" {
 		updates["model_name"] = req.Model.Model
 	}
-	if req.Model.Note != "" {
+	if req.Model.NoteClear {
+		updates["note"] = ""
+	} else if req.Model.Note != "" {
 		updates["note"] = req.Model.Note
 	}
 	if req.Model.Limit > 0 {

@@ -10,6 +10,7 @@ import {
   Settings,
   Check, 
   Star,
+  MessageSquare,
   LoaderCircle 
 } from 'lucide-react';
 import { Button, buttonVariants } from '../ui/button';
@@ -47,6 +48,10 @@ const ModelManagementSettings: React.FC = () => {
   const [extraHeadersText, setExtraHeadersText] = useState('');
   const [extraBodyText, setExtraBodyText] = useState('');
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  // 备注快捷编辑：只改 note，不动模型名与凭据
+  const [noteTarget, setNoteTarget] = useState<ModelItem | null>(null);
+  const [noteText, setNoteText] = useState('');
+  const [noteSaving, setNoteSaving] = useState(false);
   const [modelsToDelete, setModelsToDelete] = useState<string[]>([]);
   const [runModelManagementTour, setRunModelManagementTour] = useState(false);
 
@@ -217,6 +222,31 @@ const ModelManagementSettings: React.FC = () => {
     setExtraHeadersText('');
     setExtraBodyText('');
     setShowForm(false);
+  };
+
+  const openNote = (model: ModelItem) => {
+    setNoteTarget(model);
+    setNoteText(model.model?.note || '');
+  };
+
+  const handleSaveNote = async () => {
+    if (!noteTarget) return;
+    setNoteSaving(true);
+    try {
+      const note = noteText.trim();
+      await modelApi.updateModel(noteTarget.model_id, {
+        model: { note },
+        // 清空时显式通知后端删除备注（后端局部更新默认忽略空字符串）
+        note_clear: !note,
+      } as any);
+      toast.success(note ? '备注已保存' : '备注已清空');
+      setNoteTarget(null);
+      await loadModels();
+    } catch (e: any) {
+      toast.error(e?.message || '保存备注失败');
+    } finally {
+      setNoteSaving(false);
+    }
   };
 
   const handleEdit = (model: ModelItem) => {
@@ -493,11 +523,9 @@ const ModelManagementSettings: React.FC = () => {
                               Token: {maskToken(model.model.token)}
                             </p>
                           )}
-                          {model.model?.note && (
-                            <p className="text-xs text-gray-400 mt-1">
-                              {model.model.note}
-                            </p>
-                          )}
+                          <p className={`text-xs mt-1 ${model.model?.note ? 'text-gray-400' : 'text-gray-300'}`}>
+                            {model.model?.note || '未填写备注'}
+                          </p>
                         </div>
                         {shouldDisable ? (
                           <div className="text-xs text-gray-400 px-2 py-1 bg-gray-100 rounded">
@@ -519,6 +547,17 @@ const ModelManagementSettings: React.FC = () => {
                                 {t('modelManagement.setAsDefault')}
                               </Button>
                             )}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title={t('modelManagement.note')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openNote(model);
+                              }}
+                            >
+                              <MessageSquare className="w-4 h-4" />
+                            </Button>
                             <Button
                               size="sm"
                               variant="ghost"
@@ -720,6 +759,40 @@ const ModelManagementSettings: React.FC = () => {
             )}
           </div>
         </div>
+      {/* 备注快捷编辑 */}
+      {noteTarget && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,20,.45)', zIndex: 9999, display: 'grid', placeItems: 'center' }}
+          onClick={() => setNoteTarget(null)}
+        >
+          <div
+            style={{ background: '#fff', borderRadius: 12, padding: 20, width: 480, maxWidth: '92vw', boxShadow: '0 18px 48px rgba(0,0,0,.18)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>
+              模型备注 · {noteTarget.model?.model}
+            </h3>
+            <p style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.7, marginBottom: 10 }}>
+              模型名称有固定格式，说明信息请写在这里：模型是什么、给谁用、维护人、适用场景等。留空保存即清空备注。
+            </p>
+            <Textarea
+              rows={5}
+              value={noteText}
+              onChange={e => setNoteText(e.target.value)}
+              placeholder="例如：内部研判模型，安全组日常评估使用，由张三维护"
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+              <Button variant="ghost" onClick={() => setNoteTarget(null)} disabled={noteSaving}>
+                取消
+              </Button>
+              <Button onClick={handleSaveNote} disabled={noteSaving}>
+                {noteSaving ? '保存中…' : '保存备注'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete confirmation dialog */}
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>
