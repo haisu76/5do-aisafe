@@ -665,8 +665,6 @@ button:hover{filter:brightness(1.05);box-shadow:0 14px 30px -14px rgba(79,209,16
 button:hover .arr{transform:translateX(3px)}
 button:active{transform:translateY(1px)}
 button:focus-visible{outline:2px solid #A9F5D8;outline-offset:3px}
-.foot{margin-top:22px;padding-top:14px;border-top:1px solid rgba(126,196,175,.12);display:flex;justify-content:space-between;
-font:11px/1.6 "Cascadia Mono",Consolas,monospace;color:rgba(180,205,195,.4)}
 @keyframes beam{0%%{opacity:0;transform:translateX(-60%%)}18%%{opacity:1}50%%{opacity:.7;transform:translateX(60%%)}100%%{opacity:0;transform:translateX(60%%)}}
 @keyframes pulse{0%%,100%%{opacity:1}50%%{opacity:.35}}
 @media (max-width:860px){
@@ -719,7 +717,6 @@ button,.arr{transition:none}
       <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入口令" required>
     </div>
     <button type="submit">登 录<span class="arr">→</span></button>
-    <div class="foot"><span>授权人员专用</span><span>v4.6.12</span></div>
   </form>
 </div>
 </body>
