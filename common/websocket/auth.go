@@ -636,7 +636,9 @@ font-size:12.5px;color:rgba(214,235,226,.78);position:relative;z-index:1}
 .pts li{display:flex;gap:9px;align-items:flex-start}
 .pts li::before{content:">";font-family:"Cascadia Mono",Consolas,monospace;color:#5FD3AC;font-size:11px;line-height:1.7}
 .meta{position:relative;z-index:1;padding-top:14px;border-top:1px solid rgba(126,196,175,.14);
-font:11px/1.7 "Cascadia Mono",Consolas,monospace;color:rgba(190,220,208,.42);letter-spacing:.02em}
+font:11px/1.7 "Cascadia Mono",Consolas,monospace;color:rgba(190,220,208,.42);letter-spacing:.02em;
+display:flex;justify-content:space-between;align-items:baseline;gap:8px 14px;flex-wrap:wrap}
+.meta span{white-space:nowrap}
 .form{position:relative;z-index:1;padding:42px 38px 30px;display:flex;flex-direction:column;
 background:linear-gradient(180deg,rgba(13,21,19,.92),rgba(9,15,14,.96))}
 .form h2{margin:0;font-size:19px;font-weight:600;letter-spacing:.01em;color:#F2FAF6}
@@ -672,7 +674,6 @@ button:focus-visible{outline:2px solid #A9F5D8;outline-offset:3px}
 .side{padding:30px 26px 22px;border-right:0;border-bottom:1px solid rgba(126,196,175,.12)}
 .side h1{font-size:24px}
 .pts{display:none}
-.meta{display:none}
 .form{padding:28px 26px 24px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -701,7 +702,7 @@ button,.arr{transition:none}
       <li>评估任务默认存档，结果可回看、可复跑</li>
       <li>报告按任务归档，支持随时导出</li>
     </ul>
-    <div class="meta">5Do @ Usst &amp; Zhuque Lab<br>ACCESS RESTRICTED · 授权人员专用</div>
+    <div class="meta"><span>ACCESS RESTRICTED · 授权人员专用</span><span>5Do @ Usst &amp; Zhuque Lab</span></div>
   </section>
   <form class="form" method="post" action="/login" aria-label="账号登录">
     <h2>账号登录</h2>
