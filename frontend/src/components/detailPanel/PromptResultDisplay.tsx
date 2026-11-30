@@ -69,6 +69,27 @@ const ResultDisplay: React.FC<ResultDisplayProps> = ({
   }, []);
   const [copied, setCopied] = useState<string>('');
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
+  // 被测模型备注：每次打开报告都实时拉取「模型管理」中的最新备注
+  const [modelNotes, setModelNotes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/v1/app/models', { cache: 'no-store' })
+      .then(res => res.json())
+      .then(json => {
+        if (!alive) return;
+        const map: Record<string, string> = {};
+        (Array.isArray(json?.data) ? json.data : []).forEach((m: any) => {
+          const name = m?.model?.model || m?.model_id;
+          const note = String(m?.model?.note || m?.note || '').trim();
+          if (name && note) map[name] = note;
+        });
+        setModelNotes(map);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
     // Listen to scroll events - only on the parent container
   useLayoutEffect(() => {
@@ -479,7 +500,20 @@ const ResultDisplay: React.FC<ResultDisplayProps> = ({
                             animation: 'pulse 6s ease-in-out infinite'
                           }}></div>
                           <p className='text-xl opacity-90 relative z-10' style={{ fontSize: '1.1rem;font-weight:700' }}>
-                            {jsonContent.modelName || jsonContent.results[0].modelName}
+                            {(() => {
+                              const name = jsonContent.modelName || jsonContent.results?.[0]?.modelName || '';
+                              const note = modelNotes[name];
+                              return (
+                                <>
+                                  {name}
+                                  {note && (
+                                    <span style={{ fontSize: '0.82rem', fontWeight: 400, opacity: 0.85, marginLeft: 8 }}>
+                                      · {note}
+                                    </span>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </p>
                         </div>
                         {(jsonContent.total > 0 || jsonContent.score > 0) && (<div className={`grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 lg:gap-4 mb-0 mt-6 pb-4 ${
