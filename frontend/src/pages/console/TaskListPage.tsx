@@ -229,7 +229,7 @@ const TaskListPage: React.FC = () => {
                             详情
                           </Link>
                           {t.status === 'done' && (
-                            <Link className="btn btn-sm btn-ghost" to={`/report/${t.sessionId}`}>
+                            <Link className="btn btn-sm btn-ghost" to={`/report/${t.sessionId}`} target="_blank" rel="noopener noreferrer">
                               报告
                             </Link>
                           )}

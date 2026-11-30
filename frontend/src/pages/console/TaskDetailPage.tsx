@@ -162,7 +162,7 @@ const TaskDetailPage: React.FC = () => {
               <Link className="btn" to={`/workspace/${sessionId}`}>
                 执行过程
               </Link>
-              <Link className="btn" to={`/report/${sessionId}`}>
+              <Link className="btn" to={`/report/${sessionId}`} target="_blank" rel="noopener noreferrer">
                 查看报告
               </Link>
               <button className="btn btn-primary" disabled={busy || !detail} onClick={handleRerun}>
@@ -391,7 +391,7 @@ const TaskDetailPage: React.FC = () => {
                   <dd>浏览器打印 / PDF / 归档快照</dd>
                 </div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                  <Link className="btn btn-sm" to={`/report/${sessionId}`} style={{ flex: 1, justifyContent: 'center' }}>
+                  <Link className="btn btn-sm" to={`/report/${sessionId}`} target="_blank" rel="noopener noreferrer" style={{ flex: 1, justifyContent: 'center' }}>
                     打开报告页
                   </Link>
                   <button

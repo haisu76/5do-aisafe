@@ -224,7 +224,7 @@ const ReportsPage: React.FC = () => {
                   <tr key={task.sessionId}>
                     <td className="num">{shortTaskNo(task.sessionId).replace('#', '')}</td>
                     <td>
-                      <Link className="t-name" to={`/report/${task.sessionId}`}>
+                      <Link className="t-name" to={`/report/${task.sessionId}`} target="_blank" rel="noopener noreferrer">
                         {(task.title || typeMeta(task.taskType).label).slice(0, 40)}
                       </Link>
                       <div className="t-meta">
@@ -241,7 +241,7 @@ const ReportsPage: React.FC = () => {
                     </td>
                     <td className="right">
                       <div className="row-actions">
-                        <Link className="btn btn-sm btn-ghost" to={`/report/${task.sessionId}`}>
+                        <Link className="btn btn-sm btn-ghost" to={`/report/${task.sessionId}`} target="_blank" rel="noopener noreferrer">
                           查看
                         </Link>
                         <button className="btn btn-sm btn-ghost" disabled={busy === task.sessionId} onClick={() => exportPdf(task)}>
