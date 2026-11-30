@@ -222,7 +222,7 @@ const ReportsPage: React.FC = () => {
               <tbody>
                 {rows.map(task => (
                   <tr key={task.sessionId}>
-                    <td className="num">{shortTaskNo(task.sessionId).replace('#', '')}</td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{shortTaskNo(task.sessionId).replace('#', '')}</td>
                     <td>
                       <Link className="t-name" to={`/report/${task.sessionId}`} target="_blank" rel="noopener noreferrer">
                         {(task.title || typeMeta(task.taskType).label).slice(0, 40)}
@@ -234,8 +234,8 @@ const ReportsPage: React.FC = () => {
                     <td>
                       <TypeTag type={task.taskType} />
                     </td>
-                    <td className="num">{fmtDateTime(task.completedAt || task.createdAt)}</td>
-                    <td className="num">{task.durationMs == null ? '—' : fmtDuration(task.durationMs)}</td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(task.completedAt || task.createdAt)}</td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{task.durationMs == null ? '—' : fmtDuration(task.durationMs)}</td>
                     <td>
                       <RiskChips risk={task.riskSummary} compact />
                     </td>

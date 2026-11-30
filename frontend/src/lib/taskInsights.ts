@@ -177,7 +177,7 @@ export function newSessionId() {
 const detailCache = new Map<string, Promise<any>>();
 
 export async function fetchTaskList(): Promise<TaskRow[]> {
-  const res = await fetch('/api/v1/app/tasks');
+  const res = await fetch('/api/v1/app/tasks', { cache: 'no-store' });
   const json = await res.json();
   if (json.status !== 0) throw apiError(json, res.status, '获取任务列表失败');
   return (json.data?.tasks || []) as TaskRow[];
