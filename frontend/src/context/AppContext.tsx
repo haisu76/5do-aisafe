@@ -42,6 +42,18 @@ function appReducer(state: AppState, action: AppAction): AppState {
         ),
       };
     
+    case 'UPSERT_TASK':
+      // 深链 /workspace/:id 场景下任务可能尚未在 tasks 中，需插入而非仅更新
+      return {
+        ...state,
+        tasks: state.tasks.some(task => task.id === action.payload.id)
+          ? state.tasks.map(task =>
+              task.id === action.payload.id ? { ...task, ...action.payload } : task
+            )
+          : [action.payload, ...state.tasks],
+        currentTaskId: action.payload.id,
+      };
+
     case 'DELETE_TASK':
       return {
         ...state,
@@ -456,14 +468,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isSubmitted: true,
       };
 
-      dispatch({
-        type: 'UPDATE_TASK',
-        payload: {
-          id: taskId,
-          updates: task,
-        },
-      });
-      dispatch({ type: 'SET_CURRENT_TASK', payload: taskId });
+      dispatch({ type: 'UPSERT_TASK', payload: task as Task });
     } catch (error) {
       dispatch({ type: 'SET_ERROR', payload: '获取任务详情失败' });
     } finally {
