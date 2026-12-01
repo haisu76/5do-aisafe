@@ -293,6 +293,25 @@ export async function fetchModels(): Promise<ModelOption[]> {
   }
 }
 
+/** 首页「引擎状态」：API Checker 的真实探测结果 */
+export interface EngineHealth {
+  configured: boolean;
+  /** ok=健康，down=已配置但探测失败，unconfigured=未配置上游 */
+  status: 'ok' | 'down' | 'unconfigured' | string;
+  version?: string;
+  latencyMs?: number;
+  message?: string;
+  upstream?: string;
+  checkedAt?: number;
+}
+
+export async function fetchApiCheckerHealth(): Promise<EngineHealth> {
+  const res = await fetch('/api/v1/system/api-checker', { cache: 'no-store' });
+  const json = await res.json();
+  if (json.status !== 0) throw apiError(json, res.status, '获取 API Checker 状态失败');
+  return json.data as EngineHealth;
+}
+
 /** 智能体配置列表（Agent-Scan 的 agent_id 来源） */
 export async function fetchAgentNames(): Promise<string[]> {
   try {

@@ -374,6 +374,8 @@ func RunWebServer(options *version.Options) {
 			system.POST("/update-data", requireAdmin(), HandleTriggerDataUpdate)
 			system.GET("/update-data", HandleGetUpdateStatus)
 			system.GET("/version", HandleVersionCheck)
+		// 首页「引擎状态」卡片：探测本机 API Checker 的真实健康状态
+		system.GET("/api-checker", func(c *gin.Context) { HandleAPICheckerHealth(c, options.APICheckerURL) })
 		}
 	}
 

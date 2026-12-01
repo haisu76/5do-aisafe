@@ -6,12 +6,14 @@ import { RiskChips, StatusBadge, TypeTag, EmptyState } from '../../components/co
 import { friendlyFromCaught, type FriendlyError } from '../../lib/errorCodes';
 import {
   TaskRow,
+  fetchApiCheckerHealth,
   fetchTaskList,
   fmtDateTime,
   fmtDuration,
   fmtPercent,
   shortTaskNo,
   typeMeta,
+  type EngineHealth,
 } from '../../lib/taskInsights';
 
 function dayKey(ms: number) {
@@ -55,6 +57,22 @@ const DashboardPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<FriendlyError | null>(null);
+  // API Checker 真实探测结果：null 表示尚未返回
+  const [apiChecker, setApiChecker] = useState<EngineHealth | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchApiCheckerHealth()
+      .then(h => {
+        if (alive) setApiChecker(h);
+      })
+      .catch(() => {
+        if (alive) setApiChecker({ configured: true, status: 'down', message: '状态接口不可用' });
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -136,6 +154,25 @@ const DashboardPage: React.FC = () => {
     : tasks.some(t => t.status === 'doing')
       ? '有任务正在执行'
       : '尚无成功执行记录';
+
+  // API Checker 展示态：以服务端 /healthz 探测结果为准，不再写死「未探测」
+  const apiCheckerView = useMemo(() => {
+    if (!apiChecker) {
+      return { dot: 'dot-off', text: '检测中', cls: 'muted', title: '正在探测 API Checker 服务' };
+    }
+    if (apiChecker.status === 'ok') {
+      return {
+        dot: 'dot-ok',
+        text: apiChecker.version ? `正常 · v${apiChecker.version}` : '正常',
+        cls: 'muted',
+        title: `健康检查通过，耗时 ${apiChecker.latencyMs ?? 0} ms${apiChecker.upstream ? `；上游 ${apiChecker.upstream}` : ''}`,
+      };
+    }
+    if (apiChecker.status === 'unconfigured') {
+      return { dot: 'dot-off', text: '未配置', cls: 'muted', title: apiChecker.message || '未配置 API Checker 上游地址' };
+    }
+    return { dot: 'dot-off', text: '异常', cls: 'danger-text', title: apiChecker.message || '健康检查失败' };
+  }, [apiChecker]);
 
   return (
     <ConsoleShell runningCount={stats.running}>
@@ -369,13 +406,13 @@ const DashboardPage: React.FC = () => {
                     <span className="eng-st muted">已就绪</span>
                   </div>
                   <div className="eng-row">
-                    <i className="dot dot-off" />
+                    <i className={`dot ${apiCheckerView.dot}`} />
                     <span className="eng-name">
                       API Checker
                       <small>:8000</small>
                     </span>
-                    <span className="eng-st muted" title="后端未提供健康检查接口，这里不做探测">
-                      未探测
+                    <span className={`eng-st ${apiCheckerView.cls}`} title={apiCheckerView.title}>
+                      {apiCheckerView.text}
                     </span>
                   </div>
                 </div>
