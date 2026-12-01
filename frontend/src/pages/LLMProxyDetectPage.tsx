@@ -1238,11 +1238,8 @@ const LLMProxyDetectPage: React.FC = () => {
               </div>
             </Card>
 
-            {/* Footer */}
-            <div className="mt-12 flex justify-center items-center pb-2">
-              <span className="text-sm text-gray-400 mr-4">Powered by:</span>
-              <img src="/images/zhuque.png" alt="zhuque" className="h-9 w-auto" />
-            </div>
+            {/* 版权信息已移除，保留少量底部留白 */}
+            <div className="h-10" aria-hidden />
           </div>
         </main>
       </div>
@@ -1654,15 +1651,8 @@ iconText: 'text-purple-600',
 
           </div>
 
-          {/* Footer */}
-          <div className="mt-12 flex justify-center items-center pb-2">
-            <span className="text-sm text-gray-400 mr-4">Powered by:</span>
-            <img
-              src="/images/zhuque.png"
-              alt="zhuque"
-              className="h-9 w-auto"
-            />
-          </div>
+          {/* 版权信息已移除，保留少量底部留白 */}
+          <div className="h-10" aria-hidden />
         </div>
       </main>
 

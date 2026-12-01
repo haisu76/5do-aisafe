@@ -1264,13 +1264,6 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
     // Follow the left-to-right order on the page:
     // 1. AI Security Skill Market -> 2. Agent scan -> 3. Skill scan -> 4. MCP scan -> 5. Model security checkup -> 6. AI infrastructure scan
     if (agentScanService) {
-      // New feature: AI Security Skill Market
-      steps.push({
-        target: '[data-joyride="skill-market"]',
-        content: t('floatingInputArea.tour.skillMarketDescription'),
-        placement: 'top',
-        disableBeacon: true,
-      });
       steps.push({
         target: '[data-joyride="agent-scan"]',
         content: agentScanService.description,
@@ -2712,25 +2705,6 @@ const FloatingInputArea: React.FC<FloatingInputAreaProps> = ({
                           </TooltipTrigger>
                           <TooltipContent>
                             <p>{t('floatingInputArea.tooltips.poisonDetectDescription')}</p>
-                          </TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              type='button'
-                              className="relative flex flex-row items-center gap-1.5 px-5 py-2 transition-all duration-150 focus:outline-none focus:ring-0 active:outline-none hover:bg-gray-100 cursor-pointer outline-none bg-white rounded-full border border-gray-100 shadow-sm"
-                              data-joyride="skill-market"
-                              onClick={() => {
-                                dismissSkillMarketBadge();
-                                window.open('https://matrix.tencent.com/skill-market', '_blank');
-                              }}
-                            >
-                              <Sparkles className="w-5 h-5 text-cyan-500" />
-                              <span className="text-xs font-medium text-gray-500" style={{ fontSize: '12px' }}>{t('floatingInputArea.buttons.skillMarket')}</span>
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>{t('floatingInputArea.tooltips.skillMarketDescription')}</p>
                           </TooltipContent>
                         </Tooltip>
                       </>
