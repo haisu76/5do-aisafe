@@ -22,6 +22,7 @@ import openai
 
 from mcp_scan.utils.config import reasoning_request_options
 from mcp_scan.utils.llm_retry import call_with_retry
+from mcp_scan.utils.token_usage import tracker
 from mcp_scan.utils.loging import logger
 from mcp_scan.utils.tool_format_fix import (
     has_runaway_tail,
@@ -81,6 +82,9 @@ class LLM:
             logger.info("Normalized malformed tool call in LLM response")
         if p:
             print(ret)
+
+        # 每次真实调用都记一次用量；usage 为空时只记调用次数，标记为未知
+        tracker.record("agent", "MCP 检测模型", self.model, usage)
 
         if ret_usage:
             return ret, usage

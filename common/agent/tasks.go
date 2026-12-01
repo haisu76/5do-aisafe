@@ -676,7 +676,41 @@ target count:%s
 	callbacks.PlanUpdateCallback(tasks)
 	callbacks.ResultCallback(result)
 
+	// 上报 token 用量：AI 模式下模型调用会累计到 model，无模型调用则不上报（保持「未记录」）
+	if model != nil && callbacks.UsageUpdateCallback != nil {
+		if usage := infraTokenUsage(model, reqScan.Model.Model); usage != nil {
+			callbacks.UsageUpdateCallback(usage)
+		}
+	}
+
 	return nil
+}
+
+// infraTokenUsage 把 Go 侧累计的 token 组装成统一的 usageUpdate 结构。
+// 只上报接口真实返回的总量，不按文本长度估算。
+func infraTokenUsage(model *models.OpenAI, modelName string) map[string]interface{} {
+	calls := model.GetTotalCalls()
+	totalTokens := model.GetTotalToken()
+	if calls <= 0 || totalTokens <= 0 {
+		return nil
+	}
+	role := map[string]interface{}{
+		"role":        "eval",
+		"label":       "研判模型",
+		"model":       modelName,
+		"calls":       calls,
+		"totalTokens": totalTokens,
+		"status":      "known",
+	}
+	return map[string]interface{}{
+		"roles": []interface{}{role},
+		"total": map[string]interface{}{
+			"calls":       calls,
+			"totalTokens": totalTokens,
+			"status":      "known",
+		},
+		"recordedAt": time.Now().Format(time.RFC3339),
+	}
 }
 
 // scanAnalysisFailures counts each target once, even when several analysis

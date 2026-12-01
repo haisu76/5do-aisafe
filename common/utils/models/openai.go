@@ -54,6 +54,7 @@ type OpenAI struct {
 	BaseUrl  string
 	Model    string
 	UseToken int64
+	UseCalls int64
 
 	// ExtraHeaders 会随每个请求发送，例如 OpenRouter 的
 	// HTTP-Referer / X-Title 路由头。
@@ -161,6 +162,7 @@ func (ai *OpenAI) ChatStream(ctx context.Context, history []map[string]string) <
 		defer func() {
 			if totalToken > 0 {
 				ai.UseToken += totalToken
+				ai.UseCalls++
 			}
 			if terminalErr != nil {
 				resp <- ChatStreamEvent{Err: terminalErr}
@@ -287,6 +289,10 @@ func (ai *OpenAI) ChatWithImage(ctx context.Context, prompt string, imagePath st
 	if len(completion.Choices) == 0 {
 		return "", errors.New("no response")
 	}
+	if completion.Usage.TotalTokens > 0 {
+		ai.UseToken += completion.Usage.TotalTokens
+		ai.UseCalls++
+	}
 	return completion.Choices[0].Message.Content, nil
 }
 
@@ -323,6 +329,11 @@ func (ai *OpenAI) ChatWithImageByte(ctx context.Context, prompt string, imageDat
 
 func (ai *OpenAI) GetTotalToken() int64 {
 	return ai.UseToken
+}
+
+// GetTotalCalls 返回拿到 usage 的调用次数（用于如实上报 token 用量）。
+func (ai *OpenAI) GetTotalCalls() int64 {
+	return ai.UseCalls
 }
 
 func (ai *OpenAI) ResetToken() {

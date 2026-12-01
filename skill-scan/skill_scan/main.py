@@ -36,6 +36,7 @@ from skill_scan import __version__ as _AIG_SKILL_SCAN_VERSION
 from skill_scan.agent.agent import Agent
 from skill_scan.utils import config
 from skill_scan.utils.aig_logger import mcpLogger
+from skill_scan.utils.token_usage import flush_usage
 from skill_scan.utils.llm import LLM
 from skill_scan.utils.loging import logger
 from skill_scan.utils.sarif_formatter import to_sarif
@@ -237,6 +238,7 @@ async def main() -> None:
         mcpLogger.error_log(f"Execution failed: {e}\n{tb}")
         raise
     finally:
+        flush_usage(mcpLogger)
         if hasattr(agent, "dispatcher"):
             await agent.dispatcher.close()
 

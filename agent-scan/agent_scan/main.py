@@ -44,6 +44,7 @@ from agent_scan.core.agent_adapter.adapter import AIProviderClient
 from agent_scan.core.agent_adapter.connectivity import connectivity
 from agent_scan.utils import config
 from agent_scan.utils.aig_logger import scanLogger
+from agent_scan.utils.token_usage import flush_usage
 from agent_scan.utils.llm import LLM
 from agent_scan.utils.llm_manager import LLMManager
 from agent_scan.utils.logging import logger
@@ -259,6 +260,7 @@ async def main() -> None:
         scanLogger.error_log(f"Execution failed: {e}\n{tb}")
         raise
     finally:
+        flush_usage(scanLogger)
         # Clean up any dispatcher resources
         if hasattr(agent, "dispatcher"):
             try:

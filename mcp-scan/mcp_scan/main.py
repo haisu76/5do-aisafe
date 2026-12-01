@@ -36,6 +36,7 @@ from mcp_scan import __version__ as _AIG_MCP_SCAN_VERSION
 from mcp_scan.agent.agent import Agent
 from mcp_scan.utils import config
 from mcp_scan.utils.aig_logger import mcpLogger
+from mcp_scan.utils.token_usage import flush_usage
 from mcp_scan.utils.llm import LLM
 from mcp_scan.utils.llm_manager import LLMManager
 from mcp_scan.utils.loging import logger
@@ -285,6 +286,7 @@ async def main() -> None:
         mcpLogger.error_log(f"Execution failed: {e}\n{tb}")
         raise
     finally:
+        flush_usage(mcpLogger)
         if hasattr(agent, "dispatcher"):
             await agent.dispatcher.close()
 

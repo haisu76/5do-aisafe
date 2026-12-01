@@ -24,6 +24,7 @@ import openai
 
 from skill_scan.utils.config import get_env
 from skill_scan.utils.loging import logger
+from skill_scan.utils.token_usage import tracker
 from skill_scan.utils.tool_format_fix import (
     has_runaway_tail,
     normalize_tool_calls,
@@ -90,6 +91,9 @@ class LLM:
             logger.info("Normalized malformed tool call in LLM response")
         if p:
             print(ret)
+
+        # 每次真实调用都记一次用量；usage 为空时只记调用次数，标记为未知
+        tracker.record("agent", "Skill 检测模型", self.model, usage)
 
         if ret_usage:
             return ret, usage

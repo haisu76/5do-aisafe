@@ -26,10 +26,16 @@ import (
 	"trpc.group/trpc-go/trpc-go/log"
 )
 
-// tokenUsageTaskTypes 目前只有红队/越狱两个引擎的模型调用被采集，其余引擎不落库。
+// tokenUsageTaskTypes 覆盖全部评估任务类型。
+// 红队/越狱由 AIG-PromptSecurity 上报；MCP/Skill/Agent 扫描由各自引擎上报；
+// AI-Infra-Scan 在 Go 侧累加后上报。引擎没上报的任务保持「未记录」。
 var tokenUsageTaskTypes = map[string]bool{
 	agent.TaskTypeModelRedteamReport: true,
 	agent.TaskTypeModelJailbreak:     true,
+	agent.TaskTypeAIInfraScan:        true,
+	agent.TaskTypeMcpScan:            true,
+	agent.TaskTypeSkillScan:          true,
+	agent.TaskTypeAgentScan:          true,
 }
 
 // supportsTokenUsage 判断该任务类型是否有 token 统计口径。

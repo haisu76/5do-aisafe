@@ -165,6 +165,10 @@ class ScanLogger:
         """Log scan result."""
         self._log("resultUpdate", content)
 
+    def usage_update(self, content: dict):
+        """token 用量累计快照，与红队/越狱引擎的 usageUpdate 结构一致。"""
+        self._log("usageUpdate", content)
+
     def error_log(self, msg: str):
         """Log an error."""
         self._log("error", ErrorLog(msg=msg))

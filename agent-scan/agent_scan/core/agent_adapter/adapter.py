@@ -322,12 +322,33 @@ class AIProviderClient:
 
         # Execute the call
         result = self._route_call(provider, provider_id, actual_prompt)
+        self._record_target_usage(provider, result)
 
         # Apply delay if configured
         if not result.cached and provider.delay and provider.delay > 0:
             time.sleep(provider.delay / 1000.0)
 
         return result
+
+    def _record_target_usage(self, provider: ProviderOptions, result: ProviderTestResult) -> None:
+        """汇总被测 Agent 的 token 用量。
+
+        所有 provider 类型（标准 API / 自定义 HTTP / WebSocket / Dify / Coze）
+        都经过 call_provider，因此在这里统一采集：接口返回 usage 时累加真实数字，
+        不返回 usage 时只累加调用次数并标记未知，绝不按文本长度估算。
+        """
+        if not result or not result.success or not result.provider_response:
+            return
+        try:
+            from agent_scan.utils.token_usage import tracker
+
+            metadata = result.provider_response.metadata or {}
+            model = metadata.get("model") or provider.id or ""
+            if not model and provider.config and provider.config.url:
+                model = provider.config.url
+            tracker.record("target", "被测 Agent", model, result.provider_response.token_usage)
+        except Exception:
+            pass
 
     def test_provider(self, provider: ProviderOptions) -> ProviderTestResult:
         """Test a provider configuration."""

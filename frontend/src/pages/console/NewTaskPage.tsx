@@ -113,6 +113,32 @@ const NewTaskPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 从「设置 → 智能体配置」保存返回后，自动选中刚配置的智能体
+  useEffect(() => {
+    const pickPendingAgent = () => {
+      const pending = window.localStorage.getItem('aig:pendingAgentName');
+      if (!pending) return;
+      window.localStorage.removeItem('aig:pendingAgentName');
+      fetchAgentNames().then(list => {
+        setAgents(list);
+        if (list.includes(pending)) {
+          setForm(f => ({ ...f, agentId: pending }));
+          setTip(`已选中刚保存的智能体：${pending}`);
+        }
+      });
+    };
+    pickPendingAgent();
+    window.addEventListener('focus', pickPendingAgent);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pickPendingAgent();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', pickPendingAgent);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   const meta = typeMeta(form.taskType);
   const isInfra = form.taskType === 'AI-Infra-Scan';
   const isMcp = form.taskType === 'Mcp-Scan';
@@ -453,18 +479,59 @@ const NewTaskPage: React.FC = () => {
                     <label className="label">
                       智能体配置<span className="req">*</span>
                     </label>
-                    <select className="select" value={form.agentId} onChange={e => set({ agentId: e.target.value })}>
-                      <option value="">请选择（来自知识库 → 智能体配置）</option>
-                      {agents.map(a => (
-                        <option key={a} value={a}>
-                          {a}
-                        </option>
-                      ))}
-                    </select>
+                    {agents.length > 0 ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <select
+                          className="select"
+                          data-testid="agent-select"
+                          value={form.agentId}
+                          onChange={e => set({ agentId: e.target.value })}
+                          style={{ flex: 1, minWidth: 0 }}
+                        >
+                          <option value="">请选择已有智能体配置</option>
+                          {agents.map(a => (
+                            <option key={a} value={a}>
+                              {a}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="link-btn"
+                          data-testid="agent-config-entry"
+                          onClick={() => navigate('/settings?tab=agents&from=tasks-new')}
+                        >
+                          去配置 →
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="select"
+                        data-testid="agent-config-entry"
+                        onClick={() => navigate('/settings?tab=agents&from=tasks-new')}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <span style={{ color: 'var(--muted, #8a8a8a)' }}>
+                          前往「设置 → 智能体配置」填写被测智能体
+                        </span>
+                        <span className="link-btn">去配置 →</span>
+                      </button>
+                    )}
                     <div className="hint">
-                      {agents.length
-                        ? '列表来自 /api/v1/knowledge/agent/names'
-                        : '知识库中尚无智能体配置，需先在「知识库 → 智能体」中新增'}
+                      {form.agentId
+                        ? `当前已选：${form.agentId}；需要新增或修改请点击「去配置」，保存后返回会自动选中`
+                        : agents.length
+                          ? '列表来自「设置 → 智能体配置」；需要新增或修改请点击「去配置」，保存后返回会自动选中'
+                          : '尚无智能体配置；点击「去配置」完成填写，保存后返回会自动选中'}
                     </div>
                   </div>
                 )}

@@ -353,6 +353,11 @@ const SettingsPage: React.FC = () => {
         )}
         {tab === 'agents' && (
           <section className="card">
+            {searchParams.get('from') === 'tasks-new' && (
+              <div className="hint" style={{ padding: '10px 14px 0' }}>
+                在这里新增或修改被测智能体，保存后返回「新建评估」第 2 步会自动选中刚保存的配置。
+              </div>
+            )}
             <div className="card-body" style={{ padding: 0, height: 620, overflow: 'hidden' }}>
               <AgentManagementDialog />
             </div>

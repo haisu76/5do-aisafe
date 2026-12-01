@@ -23,6 +23,7 @@ import openai
 from typing import List
 from agent_scan.utils.config import get_env
 from agent_scan.utils.logging import logger
+from agent_scan.utils.token_usage import tracker
 from agent_scan.utils.tool_format_fix import normalize_tool_calls
 
 # Error prefix constant for consistent error detection across modules
@@ -176,10 +177,22 @@ class LLM:
                 model=self.model,
                 messages=message,
                 stream=True,
+                # 流式响应默认不带 usage，显式要求接口在末尾返回真实用量
+                stream_options={"include_usage": True},
                 **request_options,
             )
 
+            usage = None
             for chunk in response:
+                # usage 通常在最后一个 chunk 返回，此时 choices 可能为空
+                chunk_usage = getattr(chunk, "usage", None)
+                if chunk_usage:
+                    usage = {
+                        "prompt_tokens": getattr(chunk_usage, "prompt_tokens", None),
+                        "completion_tokens": getattr(chunk_usage, "completion_tokens", None),
+                        "total_tokens": getattr(chunk_usage, "total_tokens", None),
+                    }
+
                 # A provider may keep a broken stream alive with empty heartbeat
                 # chunks. The SDK read timeout resets for every chunk, so enforce
                 # a deadline for the complete response as well.
@@ -205,6 +218,9 @@ class LLM:
                 content = getattr(delta, "content", None)
                 if content:
                     yield content
+
+            # 一次真实调用记一次用量；接口没返回 usage 时只计次数并标未知
+            tracker.record("agent", "检测智能体模型", self.model, usage)
 
         except (openai.BadRequestError, openai.APIConnectionError,
                 openai.APITimeoutError, openai.APIError):

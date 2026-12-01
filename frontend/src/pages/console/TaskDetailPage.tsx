@@ -88,7 +88,7 @@ const TaskDetailPage: React.FC = () => {
   }, [detail]);
   const findings = useMemo(() => deriveFindings(resultEvent, 40), [resultEvent]);
   const risk = detail?.riskSummary || null;
-  // Token 用量：仅红队/越狱两个引擎采集；null 表示未记录（历史任务或引擎未上报）
+  // Token 用量：全部评估任务类型均采集；null 表示未记录（历史任务或引擎未上报）
   const tokenUsage = detail?.tokenUsage || null;
   const tokenUsageSupported = !!detail?.tokenUsageSupported;
   const target = String(detail?.target || detail?.content || '').trim();
@@ -435,14 +435,14 @@ const TaskDetailPage: React.FC = () => {
                       {(Array.isArray(tokenUsage.roles) ? tokenUsage.roles : []).map((r: any) => (
                         <div className="srow" key={r?.role || r?.label}>
                           <dt title={(Array.isArray(r?.models) ? r.models.join('、') : '') || undefined}>
-                            {usageRoleLabel(r?.role || r?.label)}
+                            {usageRoleLabel(r?.role, r?.label)}
                           </dt>
                           <dd className="mono">{usageRoleText(r)}</dd>
                         </div>
                       ))}
                       <div className="hint" style={{ marginTop: 8 }}>
-                        按引擎接口真实返回的 usage 统计，分仿真模型（攻击生成）/ 被测模型 / 评测模型三个角色。
-                        目标端不返回 usage 时标「未知」，平台不做估算。
+                        按引擎接口真实返回的 usage 统计，多个角色时分列展示。接口不返回 usage
+                        时标「未知」，平台不做估算。
                       </div>
                     </>
                   ) : (
@@ -519,8 +519,8 @@ const TOKEN_ROLE_LABEL: Record<string, string> = {
   evaluator: '评测模型',
 };
 
-function usageRoleLabel(role: string) {
-  return TOKEN_ROLE_LABEL[role] || role || '未知角色';
+function usageRoleLabel(role: string, label?: string) {
+  return TOKEN_ROLE_LABEL[role] || label || role || '未知角色';
 }
 
 function fmtTokens(n: any) {

@@ -338,6 +338,8 @@ const AgentManagementDialog: React.FC = () => {
       const response = await agentApi.saveAgent(name, yamlContent);
 
       if (response.status === 0) {
+        // 记住刚保存的配置名，向导页返回时自动选中
+        window.localStorage.setItem('aig:pendingAgentName', name);
         toast.success(t('agentManagement.saveSuccess') || 'Saved successfully');
         setEditingAgent(null);
         setCurrentFormData(null);
@@ -495,6 +497,7 @@ const AgentManagementDialog: React.FC = () => {
             toast.dismiss(loadingToast);
             
             if (response.status === 0) {
+                window.localStorage.setItem('aig:pendingAgentName', finalAgentName);
                 toast.success(t('agentManagement.uploadSuccess') || 'Agent created successfully');
                 setShowImportDialog(false);
                 loadAgents();
