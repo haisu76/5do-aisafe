@@ -162,9 +162,6 @@ const TaskDetailPage: React.FC = () => {
               </div>
             </div>
             <div className="head-actions">
-              <Link className="btn" to={`/workspace/${sessionId}`}>
-                执行过程
-              </Link>
               <Link className="btn" to={`/report/${sessionId}`} target="_blank" rel="noopener noreferrer">
                 查看报告
               </Link>
