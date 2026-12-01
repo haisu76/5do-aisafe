@@ -1472,7 +1472,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({ selectedStep, onStepSelect, onMcpRe
             </Suspense>
           )}
           <div className="flex justify-center items-center pb-2">
-            <span className="text-sm text-gray-400" style={{ whiteSpace: 'pre' }}>{'Power by： 5Do@Usst   &   Zhuque Lab'}</span>
+            <span className="text-sm text-gray-400" style={{ whiteSpace: 'pre' }}>{'Power by： 海狸老先生@5Do'}</span>
           </div>
         </div>
       </TooltipProvider>
