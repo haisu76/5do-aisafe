@@ -94,6 +94,27 @@ func (tm *TaskManager) persistTokenUsage(sessionID string, event interface{}) {
 	}
 }
 
+// summarizeTokenUsage 返回任务列表需要的精简用量；未采集或未记录时返回 nil。
+// 列表只需要「大概用量」，分角色明细留给任务详情页。
+func summarizeTokenUsage(raw string, taskType string) interface{} {
+	if !supportsTokenUsage(taskType) {
+		return nil
+	}
+	payload := asMap(parseStoredTokenUsage(raw))
+	if payload == nil {
+		return nil
+	}
+	total := asMap(payload["total"])
+	if total == nil {
+		return nil
+	}
+	return map[string]interface{}{
+		"calls":       total["calls"],
+		"totalTokens": total["totalTokens"],
+		"status":      total["status"],
+	}
+}
+
 // parseStoredTokenUsage 读取落库的 token 快照；空值表示该任务没有记录。
 func parseStoredTokenUsage(raw string) interface{} {
 	if strings.TrimSpace(raw) == "" {

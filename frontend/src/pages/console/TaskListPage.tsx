@@ -11,6 +11,7 @@ import {
   fetchTaskList,
   fmtDateTime,
   fmtDuration,
+  fmtTokenUsage,
   rerunTask,
   shortTaskNo,
   typeMeta,
@@ -189,6 +190,7 @@ const TaskListPage: React.FC = () => {
                   <th style={{ width: 88 }}>状态</th>
                   <th style={{ width: 96 }}>创建时间</th>
                   <th style={{ width: 78 }}>耗时</th>
+                  <th style={{ width: 84 }} title="仅红队/一键越狱采集；历史任务显示未记录">Token量</th>
                   <th style={{ width: 104 }}>风险</th>
                   <th style={{ width: 196 }} className="right">
                     操作
@@ -220,6 +222,16 @@ const TaskListPage: React.FC = () => {
                       </td>
                       <td className="num">{fmtDateTime(t.createdAt)}</td>
                       <td className="num">{t.durationMs == null ? '—' : fmtDuration(t.durationMs)}</td>
+                      <td
+                        className="num"
+                        title={
+                          t.tokenUsage && t.tokenUsage.calls
+                            ? `${t.tokenUsage.calls} 次调用 / ${t.tokenUsage.totalTokens} tokens`
+                            : '该任务没有 token 统计记录'
+                        }
+                      >
+                        {fmtTokenUsage(t.tokenUsage)}
+                      </td>
                       <td>
                         <RiskChips risk={t.riskSummary} compact />
                       </td>
@@ -256,7 +268,7 @@ const TaskListPage: React.FC = () => {
                 })}
                 {!loading && rows.length === 0 && (
                   <tr>
-                    <td colSpan={9}>
+                    <td colSpan={10}>
                       <EmptyState text={tasks.length ? '没有符合筛选条件的任务' : '还没有评估任务'} />
                     </td>
                   </tr>

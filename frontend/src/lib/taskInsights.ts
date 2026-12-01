@@ -27,6 +27,8 @@ export interface TaskRow {
   completedAt?: number | null;
   /** 执行耗时（毫秒），未结束为 null */
   durationMs?: number | null;
+  /** token 用量摘要（仅红队/越狱采集），null 表示未记录 */
+  tokenUsage?: { calls: number; totalTokens: number; status: string } | null;
   /** 风险计数，结果中没有等级字段时为 null */
   riskSummary?: RiskCounts | null;
   /** 评估目标：任务内容，缺失时取附件名 */
@@ -310,6 +312,20 @@ export async function fetchApiCheckerHealth(): Promise<EngineHealth> {
   const json = await res.json();
   if (json.status !== 0) throw apiError(json, res.status, '获取 API Checker 状态失败');
   return json.data as EngineHealth;
+}
+
+/** 列表展示：token 用量「大致值」，未采集/历史任务显示「未记录」，未知不显示 0 */
+export function fmtTokenUsage(u?: { calls?: number; totalTokens?: number; status?: string } | null): string {
+  if (!u || !u.calls) return '未记录';
+  if (u.status === 'unknown') return '未知';
+  const text = fmtTokenCompact(u.totalTokens || 0);
+  return u.status === 'partial' ? `${text}+` : text;
+}
+
+function fmtTokenCompact(n: number): string {
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
 }
 
 /** 智能体配置列表（Agent-Scan 的 agent_id 来源） */

@@ -1188,6 +1188,7 @@ func (tm *TaskManager) buildTaskSummary(session *database.Session) map[string]in
 		"startedAt":         session.StartedAt,
 		"completedAt":       session.CompletedAt,
 		"durationMs":        resolveTaskDuration(session),
+		"tokenUsage":        summarizeTokenUsage(session.TokenUsage, session.TaskType),
 		"riskSummary":       parseStoredRiskSummary(session.RiskSummary),
 		"target":            tm.resolveTaskTarget(session),
 		"deletedAt":         session.DeletedAt,
