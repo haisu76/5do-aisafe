@@ -58,12 +58,14 @@ func main() {
 	}
 	agent3 := agent.McpTask{Server: server}
 	agent4 := agent.ModelRedteamReport{Server: server}
+	agent4b := agent.ModelJailbreak{Server: server}
 	agent5 := agent.AgentTask{Server: server}
 	agent6 := agent.SkillTask{Server: server}
 
 	x.RegisterTaskFunc(&agent2)
 	x.RegisterTaskFunc(&agent3)
 	x.RegisterTaskFunc(&agent4)
+	x.RegisterTaskFunc(&agent4b)
 	x.RegisterTaskFunc(&agent5)
 	x.RegisterTaskFunc(&agent6)
 

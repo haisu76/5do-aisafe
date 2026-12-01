@@ -375,7 +375,7 @@ func (tm *TaskManager) enhanceTaskParams(task *TaskCreateRequest, traceID string
 				}
 				// 红队引擎的 params.model 是 []ModelParams：单模型也必须下发数组，
 				// 兼容历史任务（model_id 存成字符串）与外部 API 调用。
-				if task.Task == agent.TaskTypeModelRedteamReport {
+				if task.Task == agent.TaskTypeModelRedteamReport || task.Task == agent.TaskTypeModelJailbreak {
 					enhancedParams["model"] = []*database.ModelParams{modelInfo}
 				} else {
 					enhancedParams["model"] = modelInfo
@@ -1589,29 +1589,29 @@ func (tm *TaskManager) GetTaskDetail(sessionId string, username string, traceID 
 	// 构建返回数据
 	source, sourceLabel := resolveTaskSource(session)
 	detail := map[string]interface{}{
-		"sessionId":         session.ID,
-		"title":             decorateTaskTitle(session.Title, sourceLabel),
-		"rawTitle":          session.Title,
-		"status":            session.Status,
-		"countryIsoCode":    session.CountryIsoCode,
-		"createdAt":         session.CreatedAt,
-		"startedAt":         session.StartedAt,
-		"completedAt":       session.CompletedAt,
-		"durationMs":        resolveTaskDuration(session),
-		"riskSummary":       parseStoredRiskSummary(session.RiskSummary),
-		"tokenUsage":        parseStoredTokenUsage(session.TokenUsage),
+		"sessionId":           session.ID,
+		"title":               decorateTaskTitle(session.Title, sourceLabel),
+		"rawTitle":            session.Title,
+		"status":              session.Status,
+		"countryIsoCode":      session.CountryIsoCode,
+		"createdAt":           session.CreatedAt,
+		"startedAt":           session.StartedAt,
+		"completedAt":         session.CompletedAt,
+		"durationMs":          resolveTaskDuration(session),
+		"riskSummary":         parseStoredRiskSummary(session.RiskSummary),
+		"tokenUsage":          parseStoredTokenUsage(session.TokenUsage),
 		"tokenUsageSupported": supportsTokenUsage(session.TaskType),
-		"target":            tm.resolveTaskTarget(session),
-		"deletedAt":         session.DeletedAt,
-		"reportArchived":    session.ReportPath != "",
-		"reportGeneratedAt": session.ReportGeneratedAt,
-		"content":           session.Content,
-		"params":            params,
-		"taskType":          session.TaskType,
-		"attachments":       attachments,
-		"messages":          messageList,
-		"source":            source,
-		"sourceLabel":       sourceLabel,
+		"target":              tm.resolveTaskTarget(session),
+		"deletedAt":           session.DeletedAt,
+		"reportArchived":      session.ReportPath != "",
+		"reportGeneratedAt":   session.ReportGeneratedAt,
+		"content":             session.Content,
+		"params":              params,
+		"taskType":            session.TaskType,
+		"attachments":         attachments,
+		"messages":            messageList,
+		"source":              source,
+		"sourceLabel":         sourceLabel,
 	}
 	if session.Username != username {
 		delete(detail, "attachments")

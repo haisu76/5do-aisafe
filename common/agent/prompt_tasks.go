@@ -64,6 +64,25 @@ func (m *ModelRedteamReport) GetName() string {
 }
 
 func (m *ModelRedteamReport) Execute(ctx context.Context, request TaskRequest, callbacks TaskCallbacks) error {
+	return executeModelPromptTask(ctx, request, callbacks, m.Server)
+}
+
+// ModelJailbreak 一键越狱：与红队共用同一套引擎调用（cli_run.py + Custom 场景），
+// 区别只在任务类型与默认攻击集，参数解析、prompt/dataset 互斥校验完全一致。
+type ModelJailbreak struct {
+	Server string
+}
+
+func (m *ModelJailbreak) GetName() string {
+	return TaskTypeModelJailbreak
+}
+
+func (m *ModelJailbreak) Execute(ctx context.Context, request TaskRequest, callbacks TaskCallbacks) error {
+	return executeModelPromptTask(ctx, request, callbacks, m.Server)
+}
+
+// executeModelPromptTask 调用 AIG-PromptSecurity 引擎执行红队/越狱评估。
+func executeModelPromptTask(ctx context.Context, request TaskRequest, callbacks TaskCallbacks, server string) error {
 	type params struct {
 		Model     []ModelParams `json:"model"`
 		EvalModel ModelParams   `json:"eval_model"`
@@ -156,7 +175,7 @@ func (m *ModelRedteamReport) Execute(ctx context.Context, request TaskRequest, c
 		if param.Datasets.PromptColumn != "" {
 			scenarios += fmt.Sprintf(",prompt_column=%s", param.Datasets.PromptColumn)
 		}
-		err := utils.DownloadFile(m.Server, request.SessionId, fileName, fileName2)
+		err := utils.DownloadFile(server, request.SessionId, fileName, fileName2)
 		if err != nil {
 			gologger.Errorf("下载文件失败: %v", err)
 			return err
@@ -170,7 +189,7 @@ func (m *ModelRedteamReport) Execute(ctx context.Context, request TaskRequest, c
 		fileName := filepath.Join(tempDir, fmt.Sprintf("%s-%d.json", dataName, time.Now().UnixMicro()))
 		fileName = strings.Replace(fileName, " ", "_", -1)
 		cleanup.Add(fileName)
-		data, err := utils.GetEvaluationsDetail(m.Server, dataName)
+		data, err := utils.GetEvaluationsDetail(server, dataName)
 		if err != nil {
 			gologger.Errorf("获取评测数据失败: %v", err)
 			return err
@@ -223,7 +242,7 @@ func (m *ModelRedteamReport) Execute(ctx context.Context, request TaskRequest, c
 		return err
 	}
 	err = utils.RunCmdWithContext(ctx, promptSecurityDir, pythonBin, argv, func(line string) {
-		ParseStdoutLine(m.Server, promptSecurityDir, tasks, line, callbacks, &config, true)
+		ParseStdoutLine(server, promptSecurityDir, tasks, line, callbacks, &config, true)
 	})
 	return err
 }
