@@ -743,6 +743,8 @@ func HandleListEvaluations(c *gin.Context) {
 					log.Error(path, err.Error())
 					return err
 				}
+				// 以实际数据条数为准，避免元数据 count 过期导致卡片与详情不一致
+				eval.Count = len(eval.Data)
 				// 转换为摘要格式（不包含data字段）
 				if detail != "true" {
 					eval.Data = nil
@@ -838,6 +840,7 @@ func HandleGetEvaluationDetail(c *gin.Context) {
 			if readErr == nil {
 				var eval EvaluationDataset
 				if parseErr := json.Unmarshal(content, &eval); parseErr == nil {
+					eval.Count = len(eval.Data)
 					allEvaluations = append(allEvaluations, eval)
 				}
 			}
