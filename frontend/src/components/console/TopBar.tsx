@@ -114,7 +114,7 @@ export const TopBar: React.FC<{ runningCount?: number }> = ({ runningCount }) =>
 
 export const ConsoleFooter: React.FC = () => (
   <div className="foot">
-    <span>AI安全综合评估平台 v1.0.1 海狸老先生@5Do</span>
+    <span>AI安全综合评估平台 v2.0.1 海狸老先生@5Do</span>
     <span className="foot-attrib" title="按 NOTICE 中的署名要求保留上游版权归属">
       Modded based on Zhuque AIG
     </span>
