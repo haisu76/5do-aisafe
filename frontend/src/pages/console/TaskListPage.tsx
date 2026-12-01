@@ -183,16 +183,16 @@ const TaskListPage: React.FC = () => {
             <table className="table table-tasks">
               <thead>
                 <tr>
-                  <th style={{ width: 96 }}>任务号</th>
-                  <th style={{ width: 112 }}>类型</th>
-                  <th style={{ width: '17%' }}>任务</th>
-                  <th style={{ width: '19%' }}>目标</th>
-                  <th style={{ width: 88 }}>状态</th>
-                  <th style={{ width: 96 }}>创建时间</th>
-                  <th style={{ width: 78 }}>耗时</th>
-                  <th style={{ width: 84 }} title="仅红队/一键越狱采集；历史任务显示未记录">Token量</th>
-                  <th style={{ width: 104 }}>风险</th>
-                  <th style={{ width: 196 }} className="right">
+                  <th style={{ width: 92 }}>任务号</th>
+                  <th style={{ width: 104 }}>类型</th>
+                  <th style={{ width: '15%' }}>任务</th>
+                  <th style={{ width: '15%' }}>目标</th>
+                  <th style={{ width: 84 }}>状态</th>
+                  <th style={{ width: 88 }}>创建时间</th>
+                  <th style={{ width: 72 }}>耗时</th>
+                  <th style={{ width: 84 }} title="各类型任务均采集；历史任务显示未记录">Token量</th>
+                  <th style={{ width: 96 }}>风险</th>
+                  <th style={{ width: 176 }} className="right">
                     操作
                   </th>
                 </tr>

@@ -13,6 +13,7 @@ import {
   deriveFindings,
   fmtDateTime,
   fmtDuration,
+  fmtTokenUsage,
   shortTaskNo,
   typeMeta,
 } from '../../lib/taskInsights';
@@ -205,7 +206,7 @@ const ReportsPage: React.FC = () => {
             </span>
           </div>
           <div className="table-wrap">
-            <table className="table">
+            <table className="table table-reports">
               <thead>
                 <tr>
                   <th style={{ width: 96 }}>任务号</th>
@@ -213,6 +214,7 @@ const ReportsPage: React.FC = () => {
                   <th style={{ width: 128 }}>类型</th>
                   <th style={{ width: 96 }}>评估时间</th>
                   <th style={{ width: 78 }}>耗时</th>
+                  <th style={{ width: 84 }}>Token量</th>
                   <th style={{ width: 104 }}>风险</th>
                   <th style={{ width: 236 }} className="right">
                     操作
@@ -236,6 +238,16 @@ const ReportsPage: React.FC = () => {
                     </td>
                     <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(task.completedAt || task.createdAt)}</td>
                     <td className="num" style={{ whiteSpace: 'nowrap' }}>{task.durationMs == null ? '—' : fmtDuration(task.durationMs)}</td>
+                    <td
+                      className="num"
+                      title={
+                        task.tokenUsage && task.tokenUsage.calls
+                          ? `${task.tokenUsage.calls} 次调用 / ${task.tokenUsage.totalTokens} tokens`
+                          : '该任务没有 token 统计记录'
+                      }
+                    >
+                      {fmtTokenUsage(task.tokenUsage)}
+                    </td>
                     <td>
                       <RiskChips risk={task.riskSummary} compact />
                     </td>

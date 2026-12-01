@@ -885,14 +885,25 @@
 }
 
 /* 评估任务表格：固定列宽，避免「任务/目标」变宽挤压其他列 */
-.c5 .table-tasks { table-layout: fixed; min-width: 1220px; }
+.c5 .table-tasks { table-layout: fixed; min-width: 1140px; }
 .c5 .table-tasks th, .c5 .table-tasks td { overflow: hidden; }
-.c5 .table-tasks thead th:nth-child(1) { width: 96px; }
-.c5 .table-tasks thead th:nth-child(2) { width: 112px; }
-.c5 .table-tasks thead th:nth-child(3) { width: 17%; }
-.c5 .table-tasks thead th:nth-child(4) { width: 19%; }
-.c5 .table-tasks thead th:nth-child(5) { width: 88px; }
-.c5 .table-tasks thead th:nth-child(6) { width: 96px; }
-.c5 .table-tasks thead th:nth-child(7) { width: 78px; }
-.c5 .table-tasks thead th:nth-child(8) { width: 104px; }
-.c5 .table-tasks thead th:nth-child(9) { width: 196px; }
+.c5 .table-tasks thead th:nth-child(1) { width: 92px; }
+.c5 .table-tasks thead th:nth-child(2) { width: 104px; }
+.c5 .table-tasks thead th:nth-child(3) { width: 15%; }
+.c5 .table-tasks thead th:nth-child(4) { width: 15%; }
+.c5 .table-tasks thead th:nth-child(5) { width: 84px; }
+.c5 .table-tasks thead th:nth-child(6) { width: 88px; }
+.c5 .table-tasks thead th:nth-child(7) { width: 72px; }
+.c5 .table-tasks thead th:nth-child(8) { width: 84px; }
+.c5 .table-tasks thead th:nth-child(9) { width: 96px; }
+.c5 .table-tasks thead th:nth-child(10) { width: 176px; }
+.c5 .table-reports { table-layout: fixed; min-width: 1080px; }
+.c5 .table-reports th, .c5 .table-reports td { overflow: hidden; }
+.c5 .table-reports thead th:nth-child(1) { width: 96px; }
+.c5 .table-reports thead th:nth-child(3) { width: 128px; }
+.c5 .table-reports thead th:nth-child(4) { width: 96px; }
+.c5 .table-reports thead th:nth-child(5) { width: 78px; }
+.c5 .table-reports thead th:nth-child(6) { width: 84px; }
+.c5 .table-reports thead th:nth-child(7) { width: 104px; }
+.c5 .table-reports thead th:nth-child(8) { width: 236px; }
+
