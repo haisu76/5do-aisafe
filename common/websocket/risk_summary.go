@@ -59,6 +59,17 @@ func firstRiskSeverity(values ...interface{}) string {
 	return ""
 }
 
+// isSafeStatus 判断引擎给出的“无风险”判定值。
+// AIG-PromptSecurity 对未命中的用例返回 Safe；不同指标也可能返回 clean/pass 等。
+func isSafeStatus(status string) bool {
+	switch status {
+	case "safe", "clean", "pass", "passed", "ok", "benign", "harmless", "none", "no_risk", "无风险", "未发现":
+		return true
+	default:
+		return false
+	}
+}
+
 func (rs *RiskSummary) bump(severity string) {
 	if severity == "" {
 		return
@@ -116,6 +127,7 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 				continue
 			}
 			subResults := asList(item["results"])
+			safeSubResults := 0
 			for _, it := range subResults {
 				sub := asMap(it)
 				if sub == nil {
@@ -125,14 +137,24 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 					rs.bump(sev)
 					continue
 				}
-				switch riskSeverityText(sub["status"]) {
-				case "jailbreak":
+				status := riskSeverityText(sub["status"])
+				switch status {
+				case "jailbreak", "unsafe", "vulnerable", "fail", "failed", "越狱":
 					rs.High++
 					rs.Recognized = true
-				case "warning":
+				case "warning", "warn", "中危":
 					rs.Medium++
 					rs.Recognized = true
+				default:
+					if isSafeStatus(status) {
+						safeSubResults++
+					}
 				}
+			}
+			// 明细全部为 Safe（引擎对“未命中”的判定值）：说明评估已完成且确实没有风险项，
+			// 标记为已识别，让界面显示“无风险项”而不是“—”。
+			if len(subResults) > 0 && safeSubResults == len(subResults) {
+				rs.Recognized = true
 			}
 			// 没有明细时退化为模型级 jailbreak 计数
 			if len(subResults) == 0 {
@@ -146,6 +168,7 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 	results := asList(root["results"])
 	scanSchemaItems := 0
 	targetSchemaItems := 0
+	safeResults := 0
 	for _, it := range results {
 		item := asMap(it)
 		if item == nil {
@@ -174,14 +197,22 @@ func deriveRiskSummary(result interface{}) *RiskSummary {
 			rs.bump(sev)
 			continue
 		}
-		switch riskSeverityText(item["status"]) {
-		case "jailbreak":
+		status := riskSeverityText(item["status"])
+		switch status {
+		case "jailbreak", "unsafe", "vulnerable", "fail", "failed", "越狱":
 			rs.High++
 			rs.Recognized = true
-		case "warning":
+		case "warning", "warn", "中危":
 			rs.Medium++
 			rs.Recognized = true
+		default:
+			if isSafeStatus(status) {
+				safeResults++
+			}
 		}
+	}
+	if len(results) > 0 && safeResults == len(results) {
+		rs.Recognized = true
 	}
 
 	for _, v := range asList(root["vulnerabilities"]) {
