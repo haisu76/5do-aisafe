@@ -437,6 +437,19 @@ func (tm *TaskManager) enhanceTaskParams(task *TaskCreateRequest, traceID string
 func (tm *TaskManager) HandleAgentEvent(sessionId string, eventType string, event interface{}) {
 	log.Debugf("收到Agent事件: sessionId=%s, eventType=%s", sessionId, eventType)
 
+	// token 用量是累计快照：即使任务已进入终态也要接收最后一次上报，
+	// 否则最终数字会停留在中途快照上。只覆盖 sessions.token_usage 并推 SSE，
+	// 不写 task_messages，否则长任务会产生上千条统计事件。
+	if eventType == "usageUpdate" {
+		if taskType, err := tm.taskStore.GetSessionTaskType(sessionId); err == nil && supportsTokenUsage(taskType) {
+			tm.persistTokenUsage(sessionId, event)
+			if err := tm.sseManager.SendEvent(generateEventID(), sessionId, eventType, event); err != nil {
+				log.Debugf("token 用量事件推送跳过: sessionId=%s, error=%v", sessionId, err)
+			}
+		}
+		return
+	}
+
 	if tm.shouldIgnoreAgentEvent(sessionId, eventType) {
 		log.Infof("忽略无效或终态任务的Agent事件: sessionId=%s, eventType=%s", sessionId, eventType)
 		return
@@ -1586,6 +1599,8 @@ func (tm *TaskManager) GetTaskDetail(sessionId string, username string, traceID 
 		"completedAt":       session.CompletedAt,
 		"durationMs":        resolveTaskDuration(session),
 		"riskSummary":       parseStoredRiskSummary(session.RiskSummary),
+		"tokenUsage":        parseStoredTokenUsage(session.TokenUsage),
+		"tokenUsageSupported": supportsTokenUsage(session.TaskType),
 		"target":            tm.resolveTaskTarget(session),
 		"deletedAt":         session.DeletedAt,
 		"reportArchived":    session.ReportPath != "",

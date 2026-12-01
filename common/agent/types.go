@@ -26,6 +26,7 @@ const (
 	AgentMsgTypeRegister = "register" // 注册消息
 
 	AgentMsgTypeResultUpdate = "resultUpdate" // 结果更新
+	AgentMsgTypeUsageUpdate  = "usageUpdate"  // token 用量快照
 	AgentMsgTypeActionLog    = "actionLog"    // 插件日志
 	AgentMsgTypeToolUsed     = "toolUsed"     // 插件工作状态
 	AgentMsgTypeNewPlanStep  = "newPlanStep"  // 新建执行步骤

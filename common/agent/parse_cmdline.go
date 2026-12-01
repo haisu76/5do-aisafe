@@ -202,6 +202,15 @@ func ParseStdoutLine(server, rootDir string, tasks []SubTask, line string, callb
 			content["content"] = content2
 		}
 		callbacks.ResultCallback(content)
+	case AgentMsgTypeUsageUpdate:
+		var content map[string]interface{}
+		if err := json.Unmarshal(cmd.Content, &content); err != nil {
+			gologger.WithError(err).Errorln("Failed to AgentMsgTypeUsageUpdate unmarshal command", cmd.Content)
+			return
+		}
+		if callbacks.UsageUpdateCallback != nil {
+			callbacks.UsageUpdateCallback(content)
+		}
 	case AgentMsgTypeError:
 		content := string(cmd.Content)
 		callbacks.ErrorCallback(content)

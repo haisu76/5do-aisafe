@@ -88,6 +88,9 @@ const TaskDetailPage: React.FC = () => {
   }, [detail]);
   const findings = useMemo(() => deriveFindings(resultEvent, 40), [resultEvent]);
   const risk = detail?.riskSummary || null;
+  // Token 用量：仅红队/越狱两个引擎采集；null 表示未记录（历史任务或引擎未上报）
+  const tokenUsage = detail?.tokenUsage || null;
+  const tokenUsageSupported = !!detail?.tokenUsageSupported;
   const target = String(detail?.target || detail?.content || '').trim();
   const duration = typeof detail?.durationMs === 'number' ? detail.durationMs : null;
   const errorEvent = useMemo(() => {
@@ -416,6 +419,41 @@ const TaskDetailPage: React.FC = () => {
               </div>
             </section>
 
+            {tokenUsageSupported && (
+              <section className="card">
+                <div className="card-head">
+                  <div className="card-title">Token 用量</div>
+                  <span className="card-sub">{tokenUsage ? '引擎上报' : '未记录'}</span>
+                </div>
+                <div className="card-body" style={{ paddingTop: 4 }}>
+                  {tokenUsage ? (
+                    <>
+                      <div className="srow">
+                        <dt>合计</dt>
+                        <dd className="mono">{usageTotalText(tokenUsage)}</dd>
+                      </div>
+                      {(Array.isArray(tokenUsage.roles) ? tokenUsage.roles : []).map((r: any) => (
+                        <div className="srow" key={r?.role || r?.label}>
+                          <dt title={(Array.isArray(r?.models) ? r.models.join('、') : '') || undefined}>
+                            {usageRoleLabel(r?.role || r?.label)}
+                          </dt>
+                          <dd className="mono">{usageRoleText(r)}</dd>
+                        </div>
+                      ))}
+                      <div className="hint" style={{ marginTop: 8 }}>
+                        按引擎接口真实返回的 usage 统计，分仿真模型（攻击生成）/ 被测模型 / 评测模型三个角色。
+                        目标端不返回 usage 时标「未知」，平台不做估算。
+                      </div>
+                    </>
+                  ) : (
+                    <div className="hint">
+                      该任务没有 token 统计记录（历史任务或引擎未上报），平台不做估算。
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
             <section className="card">
               <div className="card-head">
                 <div className="card-title">任务信息</div>
@@ -474,5 +512,38 @@ const TaskDetailPage: React.FC = () => {
     </ConsoleShell>
   );
 };
+
+const TOKEN_ROLE_LABEL: Record<string, string> = {
+  simulator: '仿真模型（攻击生成）',
+  target: '被测模型',
+  evaluator: '评测模型',
+};
+
+function usageRoleLabel(role: string) {
+  return TOKEN_ROLE_LABEL[role] || role || '未知角色';
+}
+
+function fmtTokens(n: any) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  return v.toLocaleString('en-US');
+}
+
+/** 单角色展示：已知给 token 数，部分/全部缺失时如实标注，不估算 */
+function usageRoleText(r: any) {
+  const calls = Number(r?.calls) || 0;
+  const total = fmtTokens(r?.totalTokens);
+  if (r?.status === 'unknown') return `${calls} 次调用 · 未知（接口未返回 usage）`;
+  if (r?.status === 'partial') return `${calls} 次调用 · ${total} tokens（部分调用未知）`;
+  return `${calls} 次调用 · ${total} tokens`;
+}
+
+function usageTotalText(u: any) {
+  const t = u?.total || {};
+  const calls = Number(t.calls) || 0;
+  if (t.status === 'unknown') return `${calls} 次调用 · 未知`;
+  if (t.status === 'partial') return `${calls} 次调用 · ${fmtTokens(t.totalTokens)} tokens（部分未知）`;
+  return `${calls} 次调用 · ${fmtTokens(t.totalTokens)} tokens`;
+}
 
 export default TaskDetailPage;

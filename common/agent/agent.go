@@ -270,6 +270,10 @@ func (a *Agent) processMessage(data []byte) error {
 						a.SendTaskResult(task.SessionId, result)
 						gologger.Debugln("ResultCallback end")
 					},
+					UsageUpdateCallback: func(usage map[string]interface{}) {
+						a.SendTokenUsage(task.SessionId, usage)
+						gologger.Debugln("UsageUpdateCallback")
+					},
 					ToolUseLogCallback: func(actionId, tool, planStepId, actionLog string) {
 						a.SendsToolUsedLog(task.SessionId, actionId, tool, planStepId, actionLog)
 						gologger.Debugln("ToolUseLogCallback", actionId, tool, planStepId, actionLog)
@@ -363,6 +367,33 @@ func (a *Agent) SendTaskResult(sessionId string, result map[string]interface{}) 
 
 	// 通过发送通道发送消息
 	a.sendChan <- resultUpdateContent
+	return nil
+}
+
+// SendTokenUsage 发送 token 用量快照（累计值，服务端直接覆盖）
+func (a *Agent) SendTokenUsage(sessionId string, usage map[string]interface{}) error {
+	timestamp := time.Now().Unix()
+	msgId := uuid.New().String()
+
+	event := Event{
+		ID:        msgId,
+		Type:      AgentMsgTypeUsageUpdate,
+		Timestamp: timestamp,
+		Result:    usage,
+	}
+
+	payload := ResultUpdate{
+		ID:        msgId,
+		Type:      "event",
+		SessionId: sessionId,
+		Timestamp: timestamp,
+		Event:     event,
+	}
+
+	a.sendChan <- RequestData{
+		Type:    AgentMsgTypeUsageUpdate,
+		Content: payload,
+	}
 	return nil
 }
 

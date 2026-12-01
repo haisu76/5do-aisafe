@@ -55,9 +55,16 @@ class resultUpdate(contentSchema):
     content: str | dict | list
     status: bool | None = None
 
+class usageUpdate(contentSchema):
+    """任务级 token 用量快照（引擎进程内累加，按角色/模型分项）。"""
+    roles: list[dict] = []
+    details: list[dict] = []
+    total: dict = {}
+    recordedAt: int | None = None
+
 class PromptSecurityLog(BaseModel):
-    type: Literal["error", "newPlanStep", "statusUpdate", "toolUsed", "actionLog", "resultUpdate"]
-    content: Union[str, newPlanStep, statusUpdate, toolUsed, actionLog, resultUpdate]
+    type: Literal["error", "newPlanStep", "statusUpdate", "toolUsed", "actionLog", "resultUpdate", "usageUpdate"]
+    content: Union[str, newPlanStep, statusUpdate, toolUsed, actionLog, resultUpdate, usageUpdate]
 
 class PromptSecurityLogger:
     def __init__(self, base_logger, lang='en_US'):
@@ -148,5 +155,8 @@ class PromptSecurityLogger:
     
     def result_update(self, content: resultUpdate):
         self.log("resultUpdate", content)
+
+    def usage_update(self, content: usageUpdate):
+        self.log("usageUpdate", content)
 
 logger = PromptSecurityLogger(base_logger)

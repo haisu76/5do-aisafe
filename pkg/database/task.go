@@ -61,6 +61,7 @@ type Session struct {
 	StartedAt         *int64         `gorm:"column:started_at" json:"started_at"`                   // 时间戳毫秒级
 	CompletedAt       *int64         `gorm:"column:completed_at" json:"completed_at"`               // 时间戳毫秒级
 	RiskSummary       string         `gorm:"column:risk_summary" json:"risk_summary"`               // 终态风险计数汇总（JSON），空表示结果中无风险等级字段
+	TokenUsage        string         `gorm:"column:token_usage" json:"token_usage"`                 // token 用量快照（JSON），空表示未记录（历史任务或未采集引擎）
 	DeletedAt         *int64         `gorm:"column:deleted_at" json:"deleted_at"`                   // 软删除时间戳，nil 表示未删除
 	ReportPath        string         `gorm:"column:report_path" json:"report_path"`                 // 报告归档文件路径
 	ReportGeneratedAt *int64         `gorm:"column:report_generated_at" json:"report_generated_at"` // 报告归档生成时间戳
@@ -284,6 +285,18 @@ func (s *TaskStore) UpdateSessionAssignedAgent(sessionID string, agentID string)
 // UpdateSessionRiskSummary 写入任务终态的风险计数汇总（JSON 字符串）
 func (s *TaskStore) UpdateSessionRiskSummary(sessionID string, summary string) error {
 	return s.db.Model(&Session{}).Where("id = ?", sessionID).Update("risk_summary", summary).Error
+}
+
+// UpdateSessionTokenUsage 覆盖写入 token 用量快照（引擎上报的是累计值）
+func (s *TaskStore) UpdateSessionTokenUsage(sessionID string, usage string) error {
+	return s.db.Model(&Session{}).Where("id = ?", sessionID).Update("token_usage", usage).Error
+}
+
+// GetSessionTaskType 只取任务类型，避免为一次统计事件加载整条会话与消息
+func (s *TaskStore) GetSessionTaskType(sessionID string) (string, error) {
+	var taskType string
+	err := s.db.Model(&Session{}).Select("task_type").Where("id = ?", sessionID).Scan(&taskType).Error
+	return taskType, err
 }
 
 // GetDoneSessionsMissingRiskSummary 读取已完成但还没有风险汇总的任务（用于启动时回填）

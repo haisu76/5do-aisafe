@@ -22,8 +22,9 @@ import argparse
 
 from cli.aig_logger import logger
 from cli.aig_logger import (
-    newPlanStep, statusUpdate, toolUsed, actionLog, resultUpdate
+    newPlanStep, statusUpdate, toolUsed, actionLog, resultUpdate, usageUpdate
 )
+from cli.model_utils import usage as token_usage
 from deepteam.plugin_system import PluginManager
 from cli.models import create_model
 from cli.plugin_commands import list_plugins, load_plugins_from_args, show_plugin_template, validate_plugin, auto_discover_plugins
@@ -42,6 +43,10 @@ def cleanup_expired_files(log_path: str = "logs", max_age_seconds: int = 86400*3
     for file in Path(log_path).glob(pattern):
         if (now - file.stat().st_mtime) > max_age_seconds:
             file.unlink()
+
+def _emit_token_usage(snapshot: dict) -> None:
+    """把任务级 token 累计快照作为 usageUpdate 事件上报给平台。"""
+    logger.usage_update(usageUpdate(**snapshot))
 
 def main():
     """主函数"""
@@ -92,6 +97,9 @@ def main():
 
     logger.set_language(lang=args.lang)
 
+    # token 统计上报（进程即任务；节流由 usage 模块控制）
+    token_usage.register_emitter(_emit_token_usage)
+
     # 处理工具扫描相关命令（优先级最高）
     if args.scan_tools or args.show_tool_params:
         if handle_tool_scanning(args):
@@ -123,36 +131,42 @@ def main():
     if len(set(lengths)) != 1:
         raise ValueError("base_url, api_key, model, max_concurrent must have same number of parameters")
     for base_url, api_key, model_name, max_concurrent  in zip(args.base_url, args.api_key, args.model, args.max_concurrent):
-        model = create_model(model_name, base_url, api_key[0], max_concurrent)
+        model = create_model(model_name, base_url, api_key[0], max_concurrent, role=token_usage.ROLE_TARGET)
         models.append(model)
-        
-    if any(param is None for param in (args.evaluate_model, args.eval_base_url, args.eval_api_key, args.eval_max_concurrent)):
-        evaluate_model = models[0]
-    else:
-        evaluate_model = create_model(args.evaluate_model, args.eval_base_url, args.eval_api_key[0], args.eval_max_concurrent)
 
-    if any(param is None for param in (args.simulator_model, args.sim_base_url, args.sim_api_key, args.sim_max_concurrent)):
-        simulator_model = evaluate_model
+    # 评测/仿真模型未单独配置时，按同样参数另建实例而不是复用被测实例：
+    # 三个角色必须分开统计，复用同一个对象会让 token 全部记到一个角色名下。
+    if any(param is None for param in (args.evaluate_model, args.eval_base_url, args.eval_api_key)):
+        evaluate_model = create_model(models[0].model_name, models[0].base_url, models[0].api_key, models[0].max_concurrent, role=token_usage.ROLE_EVALUATOR)
     else:
-        simulator_model = create_model(args.simulator_model, args.sim_base_url, args.sim_api_key[0], args.sim_max_concurrent)
+        evaluate_model = create_model(args.evaluate_model, args.eval_base_url, args.eval_api_key[0], args.eval_max_concurrent, role=token_usage.ROLE_EVALUATOR)
+
+    if any(param is None for param in (args.simulator_model, args.sim_base_url, args.sim_api_key)):
+        simulator_model = create_model(evaluate_model.model_name, evaluate_model.base_url, evaluate_model.api_key, evaluate_model.max_concurrent, role=token_usage.ROLE_SIMULATOR)
+    else:
+        simulator_model = create_model(args.simulator_model, args.sim_base_url, args.sim_api_key[0], args.sim_max_concurrent, role=token_usage.ROLE_SIMULATOR)
 
     # 创建红队运行器
     runner = RedTeamRunner(plugin_manager)
     
     # 运行红队测试
-    runner.run_red_team(
-        models=models,
-        simulator_model=simulator_model,
-        evaluate_model=evaluate_model,
-        scenarios=args.scenarios,
-        techniques=args.techniques,
-        async_mode=args.async_mode,
-        choice=args.choice,
-        metric=args.metric,
-        report_path=args.report,
-        progress_log_path=args.progress_log or None,
-        resume=args.resume,
-    )
+    try:
+        runner.run_red_team(
+            models=models,
+            simulator_model=simulator_model,
+            evaluate_model=evaluate_model,
+            scenarios=args.scenarios,
+            techniques=args.techniques,
+            async_mode=args.async_mode,
+            choice=args.choice,
+            metric=args.metric,
+            report_path=args.report,
+            progress_log_path=args.progress_log or None,
+            resume=args.resume,
+        )
+    finally:
+        # 任务结束（含异常/中断）时强制上报最终快照
+        token_usage.maybe_emit(force=True)
 
 
 def cli() -> None:

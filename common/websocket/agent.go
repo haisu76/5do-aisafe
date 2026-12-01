@@ -49,6 +49,7 @@ const (
 	WSMsgTypeStatusUpdate = "statusUpdate" // 状态更新
 	WSMsgTypeToolUsed     = "toolUsed"     // 工具使用
 	WSMsgTypeResultUpdate = "resultUpdate" // 结果更新
+	WSMsgTypeUsageUpdate = "usageUpdate"  // token 用量快照
 	WSMsgTypeActionLog    = "actionLog"    // 日志
 	WSMsgTypeError        = "error"        // 日志
 )
@@ -253,12 +254,12 @@ func (ac *AgentConnection) handleConnection(am *AgentManager) {
 				return
 			}
 			ac.stateMu.RUnlock()
-		case WSMsgTypeLiveStatus, WSMsgTypePlanUpdate, WSMsgTypeNewPlanStep, WSMsgTypeStatusUpdate, WSMsgTypeToolUsed, WSMsgTypeResultUpdate, WSMsgTypeActionLog, WSMsgTypeError:
+		case WSMsgTypeLiveStatus, WSMsgTypePlanUpdate, WSMsgTypeNewPlanStep, WSMsgTypeStatusUpdate, WSMsgTypeToolUsed, WSMsgTypeResultUpdate, WSMsgTypeUsageUpdate, WSMsgTypeActionLog, WSMsgTypeError:
 			// 所有事件类型都统一处理
 			ac.handleAgentEvent(am, wsMsg.Content, wsMsg.Type)
 		default:
 			log.Warnf("Agent发送未知消息类型: agentId=%s, type=%s", ac.agentID, wsMsg.Type)
-			ac.sendError(fmt.Sprintf("未知的消息类型: %s。支持的类型: register, disconnect, liveStatus, planUpdate, newPlanStep, statusUpdate, toolUsed, resultUpdate, actionLog", wsMsg.Type))
+			ac.sendError(fmt.Sprintf("未知的消息类型: %s。支持的类型: register, disconnect, liveStatus, planUpdate, newPlanStep, statusUpdate, toolUsed, resultUpdate, usageUpdate, actionLog", wsMsg.Type))
 		}
 	}
 }

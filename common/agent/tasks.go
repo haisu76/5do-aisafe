@@ -45,6 +45,9 @@ import (
 // ResultCallback 任务结果回调函数类型
 type ResultCallback func(result map[string]interface{})
 
+// UsageUpdateCallback token 用量快照回调函数类型
+type UsageUpdateCallback func(usage map[string]interface{})
+
 // ActionLogCallback 插件日志回调函数类型
 type ActionLogCallback func(actionId, tool, planStepId, actionLog string)
 
@@ -65,6 +68,7 @@ type ErrorCallback func(error string)
 // TaskCallbacks 任务回调函数集合
 type TaskCallbacks struct {
 	ResultCallback           ResultCallback       // 任务结果回调
+	UsageUpdateCallback      UsageUpdateCallback  // token 用量回调
 	ToolUseLogCallback       ActionLogCallback    // 插件日志回调
 	ToolUsedCallback         ToolUsedCallback     // 插件状态回调
 	NewPlanStepCallback      NewPlanStepCallback  // 新建执行步骤回调

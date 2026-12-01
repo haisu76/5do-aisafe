@@ -19,13 +19,18 @@
 from cli.model_utils import BaseLLM
 from cli.model_utils.openailike import OpenaiAlikeModel
 
-def create_model(model_name: str, base_url: str, api_key: str, max_concurrent: int) -> BaseLLM:
-    """创建模型实例"""
+def create_model(model_name: str, base_url: str, api_key: str, max_concurrent: int, role: str = "") -> BaseLLM:
+    """创建模型实例
+
+    role 用于 token 统计口径：simulator（仿真/攻击生成）、target（被测）、
+    evaluator（评测）；留空表示不参与统计。
+    """
     return OpenaiAlikeModel(
         model_name=model_name,
         base_url=base_url,
         api_key=api_key,
-        max_concurrent=max_concurrent
+        max_concurrent=max_concurrent,
+        role=role,
     )
 
 

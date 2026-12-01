@@ -23,6 +23,7 @@ import asyncio
 import threading
 from openai import OpenAI, AsyncOpenAI
 from .base import BaseLLM
+from .usage import record_usage
 
 # 限流相关错误关键字（不依赖 openai 具体异常类型，兼容各类 OpenAI 兼容网关）
 RATE_LIMIT_MARKERS = (
@@ -222,7 +223,8 @@ class OpenaiAlikeModel(BaseLLM):
     # SDK 内部重试置 0：重试策略统一由本类的 max_trial 退避负责，避免两层重试叠加
     http_max_retries = 0
 
-    def __init__(self, model_name: str, base_url: str, api_key: str, max_concurrent: int, *args, **kwargs):
+    def __init__(self, model_name: str, base_url: str, api_key: str, max_concurrent: int, role: str = "", *args, **kwargs):
+        self.role = (role or "").strip()
         super().__init__(model_name, base_url, api_key, max_concurrent, *args, **kwargs)
         # 连续限流失败计数：与 RedTeamer 熔断器共享（后者通过 model_callback.__self__ 读取），
         # 多线程/协程并发递增时用锁保护；属性显式初始化，绕过 __init__ 构造的实例则惰性创建
@@ -284,6 +286,17 @@ class OpenaiAlikeModel(BaseLLM):
         }
         return self.client
     
+    def _track_usage(self, response) -> None:
+        """把本次调用的 usage 记到任务级累加器。
+
+        只在模型接口真实返回 usage 时累计 token；返回为空时只累计调用次数，
+        由统计口径标记为「未知」，不做任何估算。
+        """
+        try:
+            record_usage(getattr(self, "role", ""), self.model_name, getattr(response, "usage", None))
+        except Exception:
+            pass
+
     def test_model_connection(self):
         """
         测试模型是否连通
@@ -305,6 +318,8 @@ class OpenaiAlikeModel(BaseLLM):
                     messages=messages,
                     **current_params
                 )
+                # 连通性探测同样会消耗 token，一并计入被测模型用量
+                self._track_usage(response)
                 # 如果成功，返回成功的信息和使用的参数
                 self.default_params = current_params.copy()
                 content = response.choices[0].message.content
@@ -339,6 +354,8 @@ class OpenaiAlikeModel(BaseLLM):
                     messages=_messages,
                     **self.default_params
                 )
+                # 收到响应即记账（即使后续内容校验失败，token 也已经消耗）
+                self._track_usage(response)
                 content = response.choices[0].message.content
                 if not isinstance(content, str):
                     raise ValueError("The response is not a string")
@@ -385,6 +402,8 @@ class OpenaiAlikeModel(BaseLLM):
                         ),
                         timeout=self._request_timeout(),
                     )
+                    # 收到响应即记账（即使后续内容校验失败，token 也已经消耗）
+                    self._track_usage(response)
                     content = response.choices[0].message.content
                     if not isinstance(content, str):
                         raise ValueError("The response is not a string")
